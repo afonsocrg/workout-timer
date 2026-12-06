@@ -7,10 +7,13 @@
 //           (every run starts with a fixed PREP_SEC "Get ready"; it's not part of the plan)
 // Item      = Step | Intervals
 // Step      = Work | Rest
-// Work      { id, type: 'work', name, dur, reps?, toFailure? }
+// Work      { id, type: 'work', name, dur, reps?, toFailure?, weight?, unit? }
 //             with reps (or toFailure: as many reps as possible, no fixed count)
 //             it's done when the user taps Done; its dur is then only the
-//             expected time, used to estimate the workout length
+//             expected time, used to estimate the workout length.
+//             With weight (whole number) and unit ('kg' | 'lb') it's a
+//             "weighted work" step: same fields, its own icon and a weight
+//             pill in the editor. Inside Intervals every round uses that weight.
 // Rest      { id, type: 'rest', dur }
 // Intervals { id, type: 'intervals', name, rounds, restBetween, steps: Step[] }
 //             repeats its steps for N rounds, resting restBetween sec between them
@@ -33,6 +36,19 @@ const isReps = (s) => s.type === 'work' && (s.reps > 0 || s.toFailure === true);
 const repsText = (n) => `${n} rep${n === 1 ? '' : 's'}`;
 /** "15 reps", or "to failure". */
 const repsAmount = (s) => (s.toFailure ? 'to failure' : repsText(s.reps));
+
+const MAX_WEIGHT = 500;
+const UNITS = ['kg', 'lb'];
+const DEFAULT_WEIGHT = 20;
+/** A weighted work step (or a segment / log segment of one). */
+const isWeighted = (s) => s.type === 'work' && s.weight > 0;
+/** "60 kg", or '' without a weight. */
+const weightText = (s) => (isWeighted(s) ? `${s.weight} ${s.unit}` : '');
+/** A step's weight fields, to copy onto a segment or a log segment. */
+const weightOf = (s) => (isWeighted(s) ? { weight: s.weight, unit: s.unit } : {});
+/** What kind of step it is in the editor: 'work', 'weighted' or 'rest'. */
+const kindOf = (s) => (s.type === 'rest' ? 'rest' : isWeighted(s) ? 'weighted' : 'work');
+const KIND_NAMES = { work: 'Work', weighted: 'Weighted work', rest: 'Rest' };
 
 /** Names that say nothing beyond what the background colour already shows. */
 const isGenericName = (n) => !n || /^(work|rest|block \d+|interval \d+)$/i.test(n.trim());
@@ -201,6 +217,7 @@ function stepSegs(s, parentName) {
   const seg = { type: s.type, label: s.type === 'rest' ? 'Rest' : labelOf('work', s.name, parentName), dur: s.dur, stepId: s.id };
   if (s.toFailure) seg.toFailure = true;
   else if (isReps(s)) seg.reps = s.reps;
+  Object.assign(seg, weightOf(s));
   return [seg];
 }
 
@@ -668,6 +685,7 @@ function logEntry(w, segs) {
       planned: s.dur * 1000,
       ...(s.reps && { reps: s.reps }),
       ...(s.toFailure && { toFailure: true, ...(s.repsDone && { reps: s.repsDone }) }),
+      ...weightOf(s),
       took: s.took,
       ...(s.skipped && { skipped: true }),
       startedAt: s.startedAt,
@@ -691,6 +709,8 @@ function renderRun(leftMs) {
   run.classList.toggle('paused', timer.paused);
 
   $('run-label').textContent = timer.paused ? 'Paused' : seg.label;
+  $('run-weight').textContent = weightText(seg);
+  $('run-weight').classList.toggle('hidden', !isWeighted(seg));
   $('run-time').classList.toggle('word', !!seg.toFailure);
   if (seg.toFailure) $('run-time').replaceChildren('To failure');
   else if (seg.reps) $('run-time').replaceChildren(String(seg.reps), el('span', 'run-unit', seg.reps === 1 ? 'rep' : 'reps'));
@@ -703,7 +723,7 @@ function renderRun(leftMs) {
   if (!isReps(seg)) $('run-progress').style.width = `${(1 - leftMs / (seg.dur * 1000)) * 100}%`;
 
   const next = timer.segs[timer.idx + 1];
-  $('run-next').textContent = next ? `Next: ${next.label} ${amountText(next)}` : 'Last interval!';
+  $('run-next').textContent = next ? `Next: ${next.label} ${[weightText(next), amountText(next)].filter(Boolean).join(' · ')}` : 'Last interval!';
 
   const remainingSec = Math.ceil(leftMs / 1000) + totalOf(timer.segs.slice(timer.idx + 1));
   $('run-total').textContent = fmt(remainingSec);
@@ -988,6 +1008,42 @@ function bindStepAmount(btn, s) {
   return render;
 }
 
+/** The unit a new weight starts in: the one used last in any workout, else kg. */
+function defaultUnit() {
+  for (const w of store.workouts) {
+    for (const it of w.items) for (const s of [it, ...(it.steps || [])]) if (s.unit) return s.unit;
+  }
+  return UNITS[0];
+}
+
+/**
+ * The weight of a weighted work step: a number wheel and, to its right, a
+ * kg / lb wheel. Returns a function that repaints the button.
+ */
+function bindStepWeight(btn, s) {
+  const render = () => {
+    btn.classList.toggle('hidden', !isWeighted(s));
+    if (isWeighted(s)) btn.replaceChildren(String(s.weight), el('span', 'pill-unit', s.unit));
+  };
+  render();
+  btn.addEventListener('click', () => {
+    openPicker({
+      title: labelOf('work', s.name),
+      anchor: btn,
+      columns: [
+        { values: range(1, MAX_WEIGHT), index: clamp(s.weight, 1, MAX_WEIGHT) - 1, group: 'Weight' },
+        { values: UNITS, index: Math.max(0, UNITS.indexOf(s.unit)), group: 'Weight' },
+      ],
+      onChange: ([weight, unit]) => {
+        Object.assign(s, { weight, unit });
+        render();
+        edited();
+      },
+    });
+  });
+  return render;
+}
+
 /** Bind a button to an integer count with a single wheel (opts as in bindDuration). */
 function bindCount(btn, title, get, set, min = 1, max = 99, { render = (n) => { btn.textContent = n; } } = {}) {
   render(get());
@@ -1254,6 +1310,14 @@ function duplicateWorkout(w) {
 
 // ----- Preview: the workout rolled out as the run will go -----
 
+/** Right-hand side of a preview row: "60 kg · 10 reps" (the weight a bit quieter). */
+function amountEl(s, text = amountText(s)) {
+  const span = el('span', 'preview-amount');
+  if (isWeighted(s)) span.append(el('span', 'preview-weight', `${weightText(s)} · `));
+  span.append(text);
+  return span;
+}
+
 let previewing = null;
 let previewBack = openWorkouts; // where the back button goes: the screen that opened the preview
 
@@ -1293,7 +1357,7 @@ function openPreview(w, { back = openWorkouts } = {}) {
     row.append(
       el('span', 'preview-at', `${estimated ? '~' : ''}${fmt(at)}`),
       text,
-      el('span', 'preview-amount', amountText(s)),
+      amountEl(s),
     );
     list.appendChild(row);
     at += s.dur;
@@ -1575,14 +1639,10 @@ function openEntry(e) {
     if (pausedIn >= 1000) notes.push(`Paused ${sec(pausedIn)}`);
     if (notes.length) text.appendChild(el('span', 'list-sub', notes.join(' · ')));
 
-    // Rep steps lead with the reps; the time they took goes underneath
+    // Rep steps lead with the reps (after the weight); the time they took goes underneath
     const amount = el('span', 'entry-amount');
-    if (isRepSeg) {
-      amount.append(
-        el('span', 'preview-amount', s.reps > 0 ? repsText(s.reps) : '–'),
-        el('span', 'list-sub', sec(s.took)),
-      );
-    } else amount.appendChild(el('span', 'preview-amount', sec(s.took)));
+    amount.appendChild(amountEl(s, isRepSeg ? (s.reps > 0 ? repsText(s.reps) : '–') : sec(s.took)));
+    if (isRepSeg) amount.appendChild(el('span', 'list-sub', sec(s.took)));
 
     row.append(el('span', 'preview-at', sec(s.startedAt - e.startedAt)), text, amount);
     list.appendChild(row);
@@ -1685,7 +1745,8 @@ function validStep(s) {
   if (s.type === 'rest') return true;
   return s.type === 'work' && isStr(s.name)
     && (s.reps === undefined || isCount(s.reps, MAX_REPS))
-    && (s.toFailure === undefined || (s.toFailure === true && s.reps === undefined));
+    && (s.toFailure === undefined || (s.toFailure === true && s.reps === undefined))
+    && (s.weight === undefined ? s.unit === undefined : isCount(s.weight, MAX_WEIGHT) && UNITS.includes(s.unit));
 }
 
 function validWorkout(w) {
@@ -1843,27 +1904,27 @@ function bindDelete(btn, list, obj) {
 }
 
 /**
- * A rest has no name or reps, so flipping a work step to rest drops them. They
- * are kept here (in memory, by step id) so flipping back restores them while
- * the app stays open.
+ * Changing a step's kind drops the fields the new kind doesn't have (a rest
+ * has no name or reps, plain work has no weight). They are kept here (in
+ * memory, by step id) so changing back restores them while the app stays open.
  */
-const flippedAway = new Map();
+const changedAway = new Map();
+const WORK_FIELDS = ['name', 'reps', 'toFailure', 'weight', 'unit'];
 
-/** Turn a Work step into a Rest or back, in place (keeps its id and position). */
-function flipStep(s) {
-  if (s.type === 'work') {
-    flippedAway.set(s.id, { name: s.name, reps: s.reps, toFailure: s.toFailure });
-    s.type = 'rest';
-    delete s.name;
-    delete s.reps;
-    delete s.toFailure;
-  } else {
-    const { name = '', reps, toFailure } = flippedAway.get(s.id) || {};
-    flippedAway.delete(s.id);
-    s.type = 'work';
-    s.name = name;
-    if (reps) s.reps = reps;
-    if (toFailure) s.toFailure = true;
+/** Make a step Work, Weighted work or Rest, in place (keeps its id and position). */
+function setKind(s, kind) {
+  const kept = { ...changedAway.get(s.id) };
+  for (const k of WORK_FIELDS) if (s[k] !== undefined) kept[k] = s[k];
+  changedAway.set(s.id, kept);
+  for (const k of WORK_FIELDS) delete s[k];
+  if (kind === 'rest') { s.type = 'rest'; return; }
+  s.type = 'work';
+  s.name = kept.name ?? '';
+  if (kept.reps) s.reps = kept.reps;
+  if (kept.toFailure) s.toFailure = true;
+  if (kind === 'weighted') {
+    s.weight = kept.weight || DEFAULT_WEIGHT;
+    s.unit = kept.unit || defaultUnit();
   }
 }
 
@@ -1873,24 +1934,33 @@ function renderStep(s, list, { minCount = 0, parentName = '' } = {}) {
   const stepName = row.querySelector('.step-name');
   const kind = row.querySelector('.kind');
   let paintAmount = () => {};
+  let paintWeight = () => {};
   const paintKind = () => {
     paintAmount(); // a rest never counts reps
+    paintWeight();
     stepName.value = s.name ?? '';
-    kind.classList.toggle('is-rest', s.type === 'rest');
-    kind.setAttribute('aria-label', s.type === 'rest' ? 'Rest (tap to make it work)' : 'Work (tap to make it rest)');
-    row.classList.toggle('is-rest', s.type === 'rest');
+    const k = kindOf(s);
+    kind.classList.toggle('is-rest', k === 'rest');
+    kind.classList.toggle('is-weighted', k === 'weighted');
+    kind.setAttribute('aria-label', `${KIND_NAMES[k]} (tap to change)`);
+    row.classList.toggle('is-rest', k === 'rest');
     stepName.placeholder = isGenericName(parentName) ? 'Exercise' : parentName.trim();
   };
   paintKind();
+  // The icon says what kind of step it is; tapping it offers the others
+  kind.setAttribute('aria-haspopup', 'menu');
   kind.addEventListener('click', () => {
-    flipStep(s);
-    paintKind();
-    edited();
+    if (menuOpenFor === kind) return closeMenu();
+    openMenu(kind, Object.entries(KIND_NAMES).filter(([k]) => k !== kindOf(s)).map(([k, label]) => ({
+      label,
+      action: () => { setKind(s, k); paintKind(); edited(); },
+    })));
   });
 
   stepName.addEventListener('input', () => { s.name = stepName.value; save(); });
 
   paintAmount = bindStepAmount(row.querySelector('.dur'), s);
+  paintWeight = bindStepWeight(row.querySelector('.weight'), s);
 
   const del = row.querySelector('[data-act="delete"]');
   del.disabled = list.length <= minCount;
@@ -2014,6 +2084,7 @@ function focusName(input) {
 
 const NEW_ITEM = {
   work: () => work(DEFAULT_EXERCISE, 30),
+  weighted: () => ({ ...work('', 45), reps: DEFAULT_REPS, weight: DEFAULT_WEIGHT, unit: defaultUnit() }),
   rest: () => rest(30),
   intervals: () => intervals(nextIntervalName(editing.items), 5, 15, [work(DEFAULT_EXERCISE, 30)]),
 };

@@ -375,9 +375,10 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
 }
 .preview-row.is-rest { border-left-color: var(--rest); background: rgba(59, 130, 246, 0.06); }
 .preview-at { flex: none; min-width: 48px; color: var(--muted); font-size: 14px; font-variant-numeric: tabular-nums; }
-.preview-label { font-size: 16px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.preview-label { font-size: 16px; font-weight: 600; overflow-wrap: anywhere; }
+.preview-weight { color: var(--muted); font-weight: 500; }
 .preview-row.is-rest .preview-label { color: var(--rest); font-weight: 500; }
-.preview-amount { flex: none; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.preview-amount { flex: none; font-size: 16px; font-weight: 600; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .preview-row.is-rest .preview-amount { color: var(--muted); font-weight: 500; }
 
 /* ---------- Log tab ---------- */
@@ -491,7 +492,8 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
   background: rgba(34, 197, 94, 0.14);
 }
 .kind svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
-.kind .ico-rest, .kind.is-rest .ico-work { display: none; }
+.kind .ico-rest, .kind .ico-weighted, .kind.is-rest .ico-work, .kind.is-weighted .ico-work { display: none; }
+.kind.is-weighted .ico-weighted { display: block; }
 .kind.is-rest .ico-rest { display: block; }
 .kind.is-rest { color: var(--rest); background: rgba(59, 130, 246, 0.16); }
 .kind.is-intervals { color: var(--accent); background: rgba(255, 122, 26, 0.14); }
@@ -518,6 +520,8 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
 .step .pill.dur.reps { padding-left: 0; white-space: nowrap; }
 .pill-unit { font-size: 13px; margin-left: 3px; }
 .step .pill.dur.failure { font-size: 15px; }
+/* Weighted work: the weight, left of the amount */
+.step .pill.weight { flex: none; min-width: 0; margin: 0; padding: 6px 4px; color: var(--muted); font-weight: 400; font-size: 17px; font-variant-numeric: tabular-nums; white-space: nowrap; }
 
 /* Column 5: delete (two taps: the icon turns into a red "Delete") */
 .icon-btn.trash { width: var(--col-del); display: grid; place-items: center; color: var(--faint); }
@@ -578,7 +582,7 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
 
 /* "Add" palette */
 .add-title { margin-top: 4px; }
-.add-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin-bottom: 28px; }
+.add-grid { display: grid; grid-template-columns: repeat(2, 1fr); gap: 8px; margin-bottom: 28px; }
 .add-card {
   min-width: 0;
   display: flex;
@@ -795,6 +799,7 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
   line-height: 1.1;
   overflow-wrap: anywhere;
 }
+.run-weight { font-size: clamp(18px, 5.5vw, 30px); font-weight: 700; opacity: 0.85; margin-top: 4px; font-variant-numeric: tabular-nums; }
 .run-time {
   font-size: clamp(96px, 32vw, 280px);
   font-weight: 800;
@@ -842,6 +847,7 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
   .run-label { font-size: clamp(20px, 8dvh, 48px); }
   .run-time { font-size: clamp(64px, 40dvh, 220px); margin: 0 0 10px; }
   .run-time.word { font-size: clamp(44px, 20dvh, 130px); }
+  .run-weight { font-size: clamp(15px, 5dvh, 24px); margin-top: 0; }
   .progress { width: min(50vw, 480px); }
   .run-next { margin-top: 8px; font-size: 15px; }
   .btn.ctrl { padding-block: 10px; }

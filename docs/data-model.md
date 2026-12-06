@@ -29,12 +29,12 @@ Workout    { id, name, items: Item[] }
 Item       = Step | Intervals                  // top level of a workout
 Step       = Work | Rest
 
-Work       { id, type: 'work', name, dur, reps?, toFailure? }
+Work       { id, type: 'work', name, dur, reps?, toFailure?, weight?, unit? }
 Rest       { id, type: 'rest', dur }
 Intervals  { id, type: 'intervals', name, rounds, restBetween, steps: Step[] }
 
 LogEntry   { id, workoutId, name, status, startedAt, endedAt, planned, dur, segs: LogSeg[] }
-LogSeg     { type, label, stepId?, round?, planned, reps?, toFailure?, took, skipped?, startedAt, endedAt }
+LogSeg     { type, label, stepId?, round?, planned, reps?, toFailure?, weight?, unit?, took, skipped?, startedAt, endedAt }
 ```
 
 ### Workout
@@ -60,6 +60,12 @@ Used both as a top-level item and inside an Intervals block.
 | `dur`  | number (sec)     | **Timed step:** its length. **Rep step:** the *expected* time, used only to estimate the workout length. |
 | `reps` | number, optional | If set (1–200), it's a rep step: the run shows the count and waits for **Done** instead of counting down. |
 | `toFailure` | `true`, optional | A rep step with no fixed count: as many reps as possible. Never set together with `reps`. On **Done**, the run asks how many reps were done before moving on. |
+| `weight` | number, optional | Makes it a **weighted work** step: the load, a whole number (1–500) in `unit`. Works with any amount (time, reps, to failure). Inside Intervals, every round uses it. |
+| `unit` | `'kg'` \| `'lb'` | Set exactly when `weight` is. |
+
+The editor treats Work and **Weighted work** as two kinds of step (own icon,
+own Add card, a weight pill left of the amount), but they're one type: a
+weighted step is a Work step with `weight` set (`isWeighted()`).
 
 A step is a **rep step** exactly when `type === 'work' && (reps > 0 || toFailure)`
 (`isReps()` in `app.js`).
@@ -72,10 +78,11 @@ A step is a **rep step** exactly when `type === 'work' && (reps > 0 || toFailure
 | `type` | `'rest'`     | Always shown as "Rest". |
 | `dur`  | number (sec) | |
 
-Tapping a step's icon in the editor flips it between Work and Rest in place
-(same `id`). Rests have no `name` or `reps`, so flipping to Rest drops them;
-the editor remembers them in memory (not stored) so flipping back restores
-them while the app stays open.
+Tapping a step's icon in the editor offers the other kinds (Work, Weighted
+work, Rest) and changes it in place (same `id`). Fields the new kind doesn't
+have are dropped (a Rest has no `name` or `reps`, plain Work no `weight`); the
+editor remembers them in memory (not stored) so changing back restores them
+while the app stays open.
 
 ### Intervals
 
@@ -119,6 +126,7 @@ One per segment that ran, in order (the flattened plan, see below).
 | `planned`   | number (ms)          | Planned length; for a rep step, the expected time. |
 | `reps`      | number, optional     | For rep steps: the planned count; for a set to failure, the count entered after it (absent if it was skipped). |
 | `toFailure` | `true`, optional     | The step was a set to failure. |
+| `weight`, `unit` | optional        | The weight it was done with, as on Work. |
 | `took`      | number (ms)          | Time spent on it, without pauses. |
 | `skipped`   | `true`, optional     | Ended early with **Skip** (Done on a rep step doesn't count as skipping). |
 | `startedAt` | number (ms)          | Wall-clock start. |
@@ -127,7 +135,7 @@ One per segment that ran, in order (the flattened plan, see below).
 ## From plan to run
 
 When a workout starts, `buildSegments()` flattens it into a list of segments
-`{ type: 'prep' | 'work' | 'rest', label, dur, stepId?, round?, reps?, toFailure? }`:
+`{ type: 'prep' | 'work' | 'rest', label, dur, stepId?, round?, reps?, toFailure?, weight?, unit? }`:
 
 1. A `prep` segment ("Get ready", `PREP_SEC`) comes first.
 2. Each Step becomes one segment; timed steps with `dur: 0` are skipped (rep
@@ -180,6 +188,12 @@ A set to failure has `toFailure` instead of `reps`:
 
 ```js
 { ...work('Pull-ups', 45), toFailure: true }   // as many as possible, ~45s
+```
+
+Weighted work adds `weight` and `unit`:
+
+```js
+{ ...work('Bench press', 40), reps: 10, weight: 60, unit: 'kg' }
 ```
 
 ### Tabata: 8 × (20s on / 10s off)
@@ -318,7 +332,7 @@ Workouts and the log can be exported to, and imported from, JSON files:
 ## Not stored
 
 - Which Intervals blocks are collapsed in the editor (view state only).
-- A step's name and reps (or `toFailure`) while it's flipped to Rest (in memory only).
+- A step's name, reps (or `toFailure`) and weight while its kind is changed to one without them (in memory only).
 - The flattened run segments and timer state.
 
 ## Open questions

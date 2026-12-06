@@ -7,6 +7,32 @@ Format: **date — title**, then *Decision*, *Why*, and (if any) *Consequences*.
 
 ---
 
+## 2026-12-06 — Weighted work
+
+**Decision.** Steps come in three kinds in the editor: Work, **Weighted work**
+and Rest (assisted work may follow). Weighted work is a Work step with
+`weight` (a whole number, 1–500) and `unit` (`'kg'` or `'lb'`, per step). Its
+row shows the weight left of the amount; tapping it opens a number wheel with
+a kg / lb wheel to its right. The step's icon now opens a menu of the other
+kinds instead of flipping Work ↔ Rest, and the Add section has a Weighted
+card. Inside Intervals every round uses the same weight. Preview, run screen
+and log show it before the amount ("60 kg · 10 reps"); log segments copy it.
+
+**Why.** A first version put the weight behind a link in the reps / time
+picker; it was too hidden and mixed two things in one sheet. A separate kind
+makes it obvious which steps carry a weight, and gives the weight its own
+control. Stored as optional fields on Work rather than a new `type`, so
+everything that handles work steps (runs, totals, the log) keeps working and
+existing data stays valid with no migration. Kept simple on purpose: steps of
+1, no per-round variation (pyramids, drop sets), no unit conversion.
+
+**Consequences.**
+- No schema bump: version 1 data may now contain `weight` / `unit`. Older
+  builds ignore them and treat the step as plain work.
+- Changing kind is a menu (two taps) rather than one tap.
+- On a narrow phone the weight pill leaves less room for the exercise name in
+  the editor; preview rows let a long name wrap instead.
+
 ## 2026-12-06 — Sets to failure
 
 **Decision.** A Work step can be a set to failure: `toFailure: true` instead of

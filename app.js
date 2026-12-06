@@ -1141,6 +1141,26 @@ function workoutsInMonth(year, month) {
   }).length;
 }
 
+/**
+ * Days in a row with at least one workout, up to today. A day without one
+ * yet doesn't break it: the streak only ends when yesterday had none.
+ */
+function currentStreak() {
+  const days = new Set(store.log.map((e) => dayKey(new Date(e.endedAt))));
+  const now = new Date();
+  const from = days.has(dayKey(now)) ? 0 : 1; // count from today, else from yesterday
+  let n = 0;
+  while (days.has(dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - from - n)))) n++;
+  return n;
+}
+
+function renderStreak() {
+  const n = currentStreak();
+  $('streak').classList.toggle('hidden', n === 0);
+  $('streak-days').textContent = n;
+  $('streak').setAttribute('aria-label', `${n}-day streak`);
+}
+
 function logByDay() {
   const map = new Map();
   for (const e of store.log) {
@@ -1209,6 +1229,7 @@ function openHome() {
   editing = null;
   resetCalendar();
   renderCalendar();
+  renderStreak();
 
   const row = $('quick-row');
   row.replaceChildren();

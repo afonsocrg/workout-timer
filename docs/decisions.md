@@ -7,6 +7,26 @@ Format: **date — title**, then *Decision*, *Why*, and (if any) *Consequences*.
 
 ---
 
+## 2026-12-06 — Streak on Home
+
+**Decision.** The Home header shows the current streak, right of the title:
+an orange flame and a big number, with "day streak" small and muted below.
+It counts the days in a row with at least one workout. A day with no workout
+yet doesn't break it; it ends only when yesterday had none. It's hidden at 0.
+Computed from the log each time (`currentStreak()`), so it stays right when
+entries are removed or imported. The fire is the streak's; personal records,
+when built, use a yellow star.
+
+**Why.** Plain consecutive days is the simplest streak to understand. The
+look was picked from nine variations: "12" then "day streak" reads naturally
+and answers "12 what?", and needs no pill background (the first version had
+one; it looked heavy).
+Allowing rest days was considered but not needed for now. Counting today only
+once it's done would show a broken streak every morning.
+
+**Consequences.**
+- One rest day resets the streak.
+
 ## 2026-12-06 — New steps start blank
 
 **Decision.** New work steps (Add cards, "Add step", a new workout) start

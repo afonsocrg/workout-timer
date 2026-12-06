@@ -292,15 +292,17 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
   padding: 0;
   display: grid;
   place-items: center;
-  background: var(--accent);
+  background: var(--bg);
   cursor: pointer;
   transition: transform 0.12s;
 }
 .wo-start svg {
   width: 13px; height: 13px;
-  margin-left: 2px; /* the triangle's visual centre sits left of its box */
-  fill: #fff;
-  stroke: #fff;
+  /* The path's centroid is already the box centre; nudge a hair left so the
+     triangle reads as optically centred between its point and its flat side */
+  transform: translateX(-0.5px);
+  fill: var(--accent);
+  stroke: var(--accent);
   stroke-width: 1.5;
   stroke-linejoin: round;
 }

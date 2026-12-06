@@ -39,13 +39,15 @@ const repsAmount = (s) => (s.toFailure ? 'to failure' : repsText(s.reps));
 
 const MAX_WEIGHT = 500;
 const UNITS = ['kg', 'lb'];
-const DEFAULT_WEIGHT = 20;
+const DEFAULT_WEIGHT = 20; // where the weight wheel opens when no weight is set yet
 /** A weighted work step (or a segment / log segment of one). */
-const isWeighted = (s) => s.type === 'work' && s.weight > 0;
+const isWeighted = (s) => s.type === 'work' && s.weight !== undefined;
+/** A weight that has been set: weighted steps start at 0, "not set yet". */
+const hasWeight = (s) => isWeighted(s) && s.weight > 0;
 /** "60 kg", or '' without a weight. */
-const weightText = (s) => (isWeighted(s) ? `${s.weight} ${s.unit}` : '');
+const weightText = (s) => (hasWeight(s) ? `${s.weight} ${s.unit}` : '');
 /** A step's weight fields, to copy onto a segment or a log segment. */
-const weightOf = (s) => (isWeighted(s) ? { weight: s.weight, unit: s.unit } : {});
+const weightOf = (s) => (hasWeight(s) ? { weight: s.weight, unit: s.unit } : {});
 /** What kind of step it is in the editor: 'work', 'weighted' or 'rest'. */
 const kindOf = (s) => (s.type === 'rest' ? 'rest' : isWeighted(s) ? 'weighted' : 'work');
 const KIND_NAMES = { work: 'Work', weighted: 'Weighted work', rest: 'Rest' };
@@ -53,7 +55,6 @@ const KIND_NAMES = { work: 'Work', weighted: 'Weighted work', rest: 'Rest' };
 /** Names that say nothing beyond what the background colour already shows. */
 const isGenericName = (n) => !n || /^(work|rest|block \d+|interval \d+)$/i.test(n.trim());
 
-const DEFAULT_EXERCISE = 'Push-ups';
 const PREP_SEC = 5;
 const DEFAULT_REPS = 10;
 const MAX_REPS = 200;
@@ -81,7 +82,7 @@ function seedWorkouts() {
 }
 
 function newWorkout() {
-  return { id: uid(), name: 'New workout', items: [intervals('Interval 1', 5, 15, [work(DEFAULT_EXERCISE, 30)])] };
+  return { id: uid(), name: 'New workout', items: [intervals('Interval 1', 5, 15, [work('', 0)])] };
 }
 
 /** "Interval N" with the first N that is not taken yet. */
@@ -710,7 +711,7 @@ function renderRun(leftMs) {
 
   $('run-label').textContent = timer.paused ? 'Paused' : seg.label;
   $('run-weight').textContent = weightText(seg);
-  $('run-weight').classList.toggle('hidden', !isWeighted(seg));
+  $('run-weight').classList.toggle('hidden', !hasWeight(seg));
   $('run-time').classList.toggle('word', !!seg.toFailure);
   if (seg.toFailure) $('run-time').replaceChildren('To failure');
   else if (seg.reps) $('run-time').replaceChildren(String(seg.reps), el('span', 'run-unit', seg.reps === 1 ? 'rep' : 'reps'));
@@ -947,7 +948,11 @@ function bindStepAmount(btn, s) {
   const render = () => {
     btn.classList.toggle('reps', isReps(s));
     btn.classList.toggle('failure', !!s.toFailure);
-    if (s.toFailure) btn.textContent = 'Failure';
+    // A new step has no amount yet (a 0:00 timed step, which a run skips)
+    const unset = s.type === 'work' && !isReps(s) && !(s.dur > 0);
+    btn.classList.toggle('unset', unset);
+    if (unset) btn.textContent = 'Set';
+    else if (s.toFailure) btn.textContent = 'Failure';
     else if (isReps(s)) btn.replaceChildren(String(s.reps), el('span', 'pill-unit', s.reps === 1 ? 'rep' : 'reps'));
     else btn.textContent = fmt(s.dur);
   };
@@ -1023,22 +1028,27 @@ function defaultUnit() {
 function bindStepWeight(btn, s) {
   const render = () => {
     btn.classList.toggle('hidden', !isWeighted(s));
-    if (isWeighted(s)) btn.replaceChildren(String(s.weight), el('span', 'pill-unit', s.unit));
+    btn.classList.toggle('unset', isWeighted(s) && !hasWeight(s));
+    if (isWeighted(s)) btn.replaceChildren(hasWeight(s) ? String(s.weight) : '–', el('span', 'pill-unit', s.unit));
   };
   render();
   btn.addEventListener('click', () => {
+    // Not set yet: the wheel opens on DEFAULT_WEIGHT, and closing keeps what it shows
+    let shown = [hasWeight(s) ? s.weight : DEFAULT_WEIGHT, s.unit];
+    const set = ([weight, unit]) => {
+      Object.assign(s, { weight, unit });
+      render();
+      edited();
+    };
     openPicker({
       title: labelOf('work', s.name),
       anchor: btn,
       columns: [
-        { values: range(1, MAX_WEIGHT), index: clamp(s.weight, 1, MAX_WEIGHT) - 1, group: 'Weight' },
+        { values: range(1, MAX_WEIGHT), index: clamp(shown[0], 1, MAX_WEIGHT) - 1, group: 'Weight' },
         { values: UNITS, index: Math.max(0, UNITS.indexOf(s.unit)), group: 'Weight' },
       ],
-      onChange: ([weight, unit]) => {
-        Object.assign(s, { weight, unit });
-        render();
-        edited();
-      },
+      onChange: (v) => { shown = v; set(v); },
+      onClose: () => { if (!hasWeight(s)) set(shown); },
     });
   });
   return render;
@@ -1313,7 +1323,7 @@ function duplicateWorkout(w) {
 /** Right-hand side of a preview row: "60 kg · 10 reps" (the weight a bit quieter). */
 function amountEl(s, text = amountText(s)) {
   const span = el('span', 'preview-amount');
-  if (isWeighted(s)) span.append(el('span', 'preview-weight', `${weightText(s)} · `));
+  if (hasWeight(s)) span.append(el('span', 'preview-weight', `${weightText(s)} · `));
   span.append(text);
   return span;
 }
@@ -1746,7 +1756,8 @@ function validStep(s) {
   return s.type === 'work' && isStr(s.name)
     && (s.reps === undefined || isCount(s.reps, MAX_REPS))
     && (s.toFailure === undefined || (s.toFailure === true && s.reps === undefined))
-    && (s.weight === undefined ? s.unit === undefined : isCount(s.weight, MAX_WEIGHT) && UNITS.includes(s.unit));
+    && (s.weight === undefined ? s.unit === undefined
+      : Number.isInteger(s.weight) && s.weight >= 0 && s.weight <= MAX_WEIGHT && UNITS.includes(s.unit));
 }
 
 function validWorkout(w) {
@@ -1923,7 +1934,7 @@ function setKind(s, kind) {
   if (kept.reps) s.reps = kept.reps;
   if (kept.toFailure) s.toFailure = true;
   if (kind === 'weighted') {
-    s.weight = kept.weight || DEFAULT_WEIGHT;
+    s.weight = kept.weight ?? 0; // 0: not set yet
     s.unit = kept.unit || defaultUnit();
   }
 }
@@ -2081,18 +2092,20 @@ function focusName(input) {
   input.select();
 }
 
+// New work steps start with no name: the field shows a placeholder to type over
+
 /** New steps inside an Intervals block (shorter rests than at the top level). */
 const NEW_STEP = {
-  work: () => work(DEFAULT_EXERCISE, 30),
+  work: () => work('', 0),
   weighted: () => NEW_ITEM.weighted(),
   rest: () => rest(15),
 };
 
 const NEW_ITEM = {
-  work: () => work(DEFAULT_EXERCISE, 30),
-  weighted: () => ({ ...work('', 45), reps: DEFAULT_REPS, weight: DEFAULT_WEIGHT, unit: defaultUnit() }),
+  work: () => work('', 0),
+  weighted: () => ({ ...work('', 0), weight: 0, unit: defaultUnit() }),
   rest: () => rest(30),
-  intervals: () => intervals(nextIntervalName(editing.items), 5, 15, [work(DEFAULT_EXERCISE, 30)]),
+  intervals: () => intervals(nextIntervalName(editing.items), 5, 15, [work('', 0)]),
 };
 
 document.querySelectorAll('[data-add]').forEach((btn) => {

@@ -8,8 +8,8 @@ decision in the [decision log](../decisions.md).
 | Idea | In short | Related |
 |---|---|---|
 | [Post-workout effort feedback](effort-feedback.md) | Rate how hard a run felt; keep it in the log. | Manual log entries |
-| [Show the last set to failure](last-set-to-failure.md) | "Last time: 12 reps · 60 kg" on the run screen during a set to failure. | Personal records |
-| [Personal records](personal-records.md) | 🔥 on the calendar day and the log entry when a record is beaten. | Last set to failure, assisted work |
+| [Best and last time on a set to failure](last-set-to-failure.md) | Under "To failure" while running: personal best and last time's reps for that exercise. | Personal records |
+| [Personal records](personal-records.md) | A yellow ★ on the calendar day and the log entry when a record is beaten. | Best and last time on a set to failure, assisted work |
 | [Assisted work](assisted-work.md) | A work kind where the weight is help (−20 kg), next to Work and Weighted work. | Personal records |
 | [Manual log entries](manual-log-entries.md) | Log a workout done without the timer, e.g. a run. | Effort feedback, personal records |
 | [Adjust in the preview](adjust-in-preview.md) | Change reps, time or weight just for the run about to start. | |

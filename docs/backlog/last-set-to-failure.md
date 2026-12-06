@@ -1,41 +1,48 @@
-# Show the last set to failure while running it
+# Personal best and last time on a set to failure
 
 [← Backlog](README.md)
 
 ## Idea
 
-On a set to failure, the run screen shows how it went last time, e.g.
-"Last time: 12 reps · 60 kg · 3 Dec".
+While running a set to failure, show under "To failure" (maybe highlighted)
+two numbers for that exercise:
+
+- **Personal best**: the most reps ever done in it.
+- **Last time**: how many reps were done in it in the previous workout.
+
+E.g. "Best 15 · Last time 12". How exactly it looks is still open.
 
 ## Why
 
-A target to beat, right when it matters.
+A target to beat, right when it matters, and a sense of the trend.
 
-## Options
+## The main question: what is "the same exercise"?
 
-**What counts as "the same exercise"**
+Both numbers need to find the earlier sets of *this* exercise in the log.
+Two parts to settle:
+
+**1. Across workouts**
 
 | Option | Pros | Cons |
 |---|---|---|
 | Same step (`stepId`) | Exact; already used to start the reps wheel after a set to failure. | Only within one workout: Pull-ups in two workouts have separate histories. A duplicated workout starts from nothing. |
-| Same exercise name, normalised | Follows the exercise across workouts. | Names drift ("Pull-ups" vs "Pullups"); renaming splits history. |
+| Same exercise name, normalised (case, spaces, "pull-ups" = "pullups") | Follows the exercise across workouts. | Names drift; renaming a step splits its history. |
+| Same step, falling back to the name | Exact when it can be, still works in a new or duplicated workout. | Two rules to explain. |
 
-**What to show**
+**2. Rounds inside an Intervals block** (e.g. 5 rounds of push-ups to failure)
 
 | Option | Pros | Cons |
 |---|---|---|
-| Last time | Realistic target; shows trend. | A bad day becomes the target. |
-| Best | Clear goal. | Can be far off and discouraging. |
-| Both | Full picture. | More text on a screen with little room, especially in landscape. |
+| Every round is the same exercise | Simple; best = best of any round. | Round 5 is always compared with a best set fresh in round 1, so it looks bad every time. |
+| Match round to round (1st with 1st, 2nd with 2nd…) | Fair: fatigue is the same as last time. | Breaks when the number of rounds changes; best per round is less meaningful. |
+| Mixed: personal best over any round, last time from the same round | Each number answers its own question. | Two rules; needs a clear label ("last time, round 2: 10"). |
 
-## Open questions
+## Other open questions
 
-- Same step or same name?
-- In Intervals: last time's same round, this run's previous round, or both
-  ("Round 1 today: 12 · last time: 11")?
-- Last time, best, or both?
-- Where on the run screen, so it fits in portrait and landscape without
-  moving the big text (e.g. replacing or next to "Next: …")?
-- Should the reps prompt after the set say whether it beat last time?
-- With weighted work: show the weight it was done with? Is "last time" only
-  at the same weight?
+- Layout: under "To failure" in portrait, and in landscape where height is
+  scarce (check 667×375). Highlighted how?
+- With weighted work: is the best only at the same weight? Show the weight
+  next to "last time"?
+- Should the reps prompt after the set say whether it beat the best or last
+  time? (Overlaps with [personal records](personal-records.md).)
+- Should a skipped set, or one with no reps entered, count as "last time"?

@@ -1,11 +1,12 @@
-# Personal records: 🔥 on the calendar and the log
+# Personal records: ★ on the calendar and the log
 
 [← Backlog](README.md)
 
 ## Idea
 
-When a run beats a personal record, the Home calendar shows a fire icon on
-that day, and the Log shows one before that workout.
+When a run beats a personal record, the Home calendar shows a yellow star (★)
+on that day, and the Log shows one before that workout. (Not a fire: the
+orange 🔥 is the streak on Home, see the [decision log](../decisions.md).)
 
 ## Why
 
@@ -32,11 +33,13 @@ Makes progress visible and motivating at a glance.
 ## Open questions
 
 - Which records count at first?
-- Per exercise (by name or `stepId`) or per workout? (Same question as in
-  [last set to failure](last-set-to-failure.md).)
+- Per exercise or per workout? Identifying "the same exercise" (by `stepId`
+  or name, and how rounds inside Intervals match) is worked through in
+  [best and last time on a set to failure](last-set-to-failure.md); use the
+  same rule here.
 - Computed or stored?
 - Does the first time ever doing an exercise count? (Probably not, or every
-  first run is on fire.)
+  first run gets a star.)
 - Ties: a record only when strictly beaten?
 - Say which record was beaten ("Pull-ups: 14 reps, best was 12") on the log
   entry screen, and on the done screen right after the run?

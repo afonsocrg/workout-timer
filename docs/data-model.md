@@ -60,7 +60,7 @@ Used both as a top-level item and inside an Intervals block.
 | `dur`  | number (sec)     | **Timed step:** its length. **Rep step:** the *expected* time, used only to estimate the workout length. |
 | `reps` | number, optional | If set (1–200), it's a rep step: the run shows the count and waits for **Done** instead of counting down. |
 | `toFailure` | `true`, optional | A rep step with no fixed count: as many reps as possible. Never set together with `reps`. On **Done**, the run asks how many reps were done before moving on. |
-| `weight` | number, optional | Makes it a **weighted work** step: the load, a whole number (1–500) in `unit`. Works with any amount (time, reps, to failure). Inside Intervals, every round uses it. |
+| `weight` | number, optional | Makes it a **weighted work** step: the load, a whole number (1–500) in `unit`; `0` = not set yet (a new weighted step; runs and logs show no weight). Works with any amount (time, reps, to failure). Inside Intervals, every round uses it. |
 | `unit` | `'kg'` \| `'lb'` | Set exactly when `weight` is. |
 
 The editor treats Work and **Weighted work** as two kinds of step (own icon,

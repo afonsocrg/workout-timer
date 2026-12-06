@@ -49,4 +49,5 @@ wasn't timed in the app still counts.
   what's entered. Check what code assumes a `workoutId` or non-empty `segs`
   (the log entry screen already copes with no segs).
 - Do manual entries count towards [personal records](personal-records.md)?
-  Probably not, or only for what was entered.
+  Probably not, or only for what was entered. They do count towards the
+  streak on Home (it's computed from the log).

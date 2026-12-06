@@ -7,6 +7,25 @@ Format: **date — title**, then *Decision*, *Why*, and (if any) *Consequences*.
 
 ---
 
+## 2026-12-06 — New steps start blank
+
+**Decision.** New work steps (Add cards, "Add step", a new workout) start
+blank: no name (was "Push-ups"), no amount (was 0:30, or 10 reps for weighted
+work) and, for weighted work, no weight (was 20 kg). The row shows faint
+placeholders ("Exercise", "Set", "– kg") until each is picked. No amount is
+stored as `dur: 0`, which runs already skip; no weight as `weight: 0`. Rests
+and an Intervals block's rounds and rest keep their defaults.
+
+**Why.** Pre-filled values had to be changed every time, and were easy to
+leave by mistake.
+
+**Consequences.**
+- An unnamed step runs labelled with its Intervals block's name, else "Work".
+- A step whose amount is never set is skipped when the workout runs (and
+  isn't in the preview); a workout with nothing set can't be started.
+- Opening the weight wheel and tapping Done keeps the weight it shows (20),
+  so what you see is what's stored.
+
 ## 2026-12-06 — Weighted work
 
 **Decision.** Steps come in three kinds in the editor: Work, **Weighted work**

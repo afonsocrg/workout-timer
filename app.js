@@ -1009,7 +1009,7 @@ function bindCount(btn, title, get, set, min = 1, max = 99, { render = (n) => { 
 // Views & tab bar
 // ---------------------------------------------------------------------------
 
-const VIEWS = ['home', 'workouts', 'log', 'edit', 'preview', 'run', 'done'];
+const VIEWS = ['home', 'workouts', 'log', 'entry', 'edit', 'preview', 'run', 'done'];
 const TAB_VIEWS = ['home', 'workouts', 'log'];
 
 function show(view) {
@@ -1481,11 +1481,16 @@ function openLog(focusDay) {
 
     for (const e of byDay.get(k).sort((a, b) => a.endedAt - b.endedAt)) {
       const row = el('div', 'log-entry');
-      row.append(
-        el('span', 'log-time', new Date(e.endedAt).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })),
+      const open = el('button', 'log-open');
+      open.type = 'button';
+      open.append(
+        el('span', 'log-time', clockTime(e.endedAt)),
         el('span', 'log-name', e.name),
         el('span', 'log-dur', fmt(e.dur / 1000)), // log times are in ms
+        el('span', 'chev', '›'),
       );
+      open.addEventListener('click', () => openEntry(e));
+      row.appendChild(open);
       const del = el('button', 'icon-btn trash');
       del.type = 'button';
       del.setAttribute('aria-label', 'Remove from history');
@@ -1514,6 +1519,82 @@ function openLog(focusDay) {
     }
   }
 }
+
+const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+
+// ----- One log entry: the run segment by segment, as it happened -----
+
+let entryScroll = 0; // where the Log tab was scrolled to, to come back to it
+
+/**
+ * Every segment of a logged run (all times in the log are ms): when it started
+ * into the run, what it was, and how it went: time taken, reps done, skipped,
+ * time paused in it. Above them, totals: active, planned, paused, reps.
+ */
+function openEntry(e) {
+  entryScroll = window.scrollY;
+  const sec = (ms) => fmt(ms / 1000);
+  const start = new Date(e.startedAt);
+  const now = new Date();
+  $('entry-name').textContent = e.name;
+  $('entry-when').textContent = `${start.toLocaleDateString([], {
+    weekday: 'long', day: 'numeric', month: 'long', ...(start.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
+  })} · ${clockTime(e.startedAt)} – ${clockTime(e.endedAt)}`;
+
+  const segs = e.segs || [];
+  const paused = e.endedAt - e.startedAt - e.dur;
+  const reps = segs.reduce((a, s) => a + (s.type === 'work' && !s.skipped && s.reps > 0 ? s.reps : 0), 0);
+  const stat = (value, label) => {
+    const d = el('div', 'entry-stat');
+    d.append(el('b', '', value), el('span', '', label));
+    return d;
+  };
+  $('entry-stats').replaceChildren(
+    stat(sec(e.dur), 'active'),
+    stat(sec(e.planned), 'planned'),
+    ...(paused >= 1000 ? [stat(sec(paused), 'paused')] : []),
+    ...(reps ? [stat(String(reps), 'reps')] : []),
+  );
+
+  // Rounds per step, to say "Round 2 of 3"
+  const rounds = new Map();
+  for (const s of segs) if (s.stepId && s.round) rounds.set(s.stepId, Math.max(rounds.get(s.stepId) || 0, s.round));
+
+  const list = $('entry-list');
+  list.replaceChildren();
+  for (const s of segs) {
+    const row = el('li', `preview-row is-${s.type}${s.skipped ? ' is-skipped' : ''}`);
+    const text = el('span', 'list-text');
+    text.appendChild(el('span', 'preview-label', s.label));
+    const isRepSeg = s.type === 'work' && (s.reps > 0 || s.toFailure);
+    const notes = [];
+    if (s.round && s.stepId) notes.push(`Round ${s.round} of ${rounds.get(s.stepId)}`);
+    if (s.toFailure) notes.push('To failure');
+    if (s.skipped) notes.push(isRepSeg ? 'Skipped' : `Skipped · planned ${sec(s.planned)}`);
+    const pausedIn = s.endedAt - s.startedAt - s.took;
+    if (pausedIn >= 1000) notes.push(`Paused ${sec(pausedIn)}`);
+    if (notes.length) text.appendChild(el('span', 'list-sub', notes.join(' · ')));
+
+    // Rep steps lead with the reps; the time they took goes underneath
+    const amount = el('span', 'entry-amount');
+    if (isRepSeg) {
+      amount.append(
+        el('span', 'preview-amount', s.reps > 0 ? repsText(s.reps) : '–'),
+        el('span', 'list-sub', sec(s.took)),
+      );
+    } else amount.appendChild(el('span', 'preview-amount', sec(s.took)));
+
+    row.append(el('span', 'preview-at', sec(s.startedAt - e.startedAt)), text, amount);
+    list.appendChild(row);
+  }
+  if (!segs.length) list.appendChild(el('li', 'empty-state', 'No step-by-step details for this run.'));
+  show('entry');
+}
+
+$('entry-back').addEventListener('click', () => {
+  openLog();
+  window.scrollTo(0, entryScroll);
+});
 
 $('log-more').addEventListener('click', () => {
   const btn = $('log-more');

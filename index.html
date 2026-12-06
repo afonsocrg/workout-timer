@@ -64,16 +64,21 @@
     <div id="workout-list" class="list"></div>
   </main>
 
-  <!-- Log tab: completed workouts -->
+  <!-- Log tab: completed workouts, and entries added by hand -->
   <main id="log" class="view page tabbed hidden">
     <header class="page-header with-action">
       <div>
         <h1>Log</h1>
         <div id="log-stats" class="log-stats"></div>
       </div>
-      <button id="log-more" class="header-action more" type="button" aria-label="Import or export the log" aria-haspopup="menu">
-        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
-      </button>
+      <div class="header-actions">
+        <button id="log-more" class="header-action more" type="button" aria-label="Import or export the log" aria-haspopup="menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg>
+        </button>
+        <button id="log-add" class="header-action" type="button" aria-label="Add to the log by hand" aria-haspopup="menu">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg>
+        </button>
+      </div>
     </header>
     <div id="log-list"></div>
   </main>
@@ -129,19 +134,56 @@
     <ol id="preview-list" class="preview-list"></ol>
     <!-- Pinned to the bottom of the screen, so a long list needn't be scrolled to start -->
     <div class="preview-bar">
+      <button id="preview-log" class="btn secondary" type="button">Log without timer</button>
       <button id="preview-start" class="btn primary wide" type="button">Start</button>
     </div>
   </main>
 
-  <!-- One log entry: what happened in a run, step by step -->
+  <!-- One log entry: what happened in a run, step by step, or what was entered by hand -->
   <main id="entry" class="view page hidden">
     <header class="edit-header">
       <button id="entry-back" class="icon-btn back" type="button" aria-label="Back to log">‹</button>
       <h1 id="entry-name" class="preview-name"></h1>
+      <button id="entry-edit" class="text-btn header-text" type="button">Edit</button>
     </header>
     <div id="entry-when" class="preview-summary"></div>
     <div id="entry-stats" class="entry-stats"></div>
     <ol id="entry-list" class="preview-list"></ol>
+    <div id="entry-meta" class="entry-meta"></div>
+  </main>
+
+  <!-- Adding an entry by hand, or editing one (nothing is stored until Save) -->
+  <main id="logedit" class="view page hidden">
+    <header class="edit-header">
+      <button id="logedit-back" class="icon-btn back" type="button" aria-label="Back">‹</button>
+      <input id="logedit-name" class="wo-name" type="text" maxlength="40" />
+    </header>
+    <div id="logedit-fields" class="fields">
+      <label class="field">
+        <span class="field-label">When</span>
+        <input id="logedit-when" class="field-input" type="datetime-local" />
+      </label>
+      <div class="field">
+        <span class="field-label">Duration</span>
+        <button id="logedit-dur-unknown" class="chip" type="button" aria-pressed="false">Don't know</button>
+        <button id="logedit-dur" class="pill" type="button" aria-label="Duration"></button>
+      </div>
+      <div id="field-dist" class="field">
+        <label class="field-label" for="logedit-dist">Distance</label>
+        <input id="logedit-dist" class="field-input dist" type="text" inputmode="decimal" autocomplete="off" placeholder="0.0" />
+        <div id="logedit-dist-unit" class="seg units" role="group" aria-label="Distance unit"></div>
+      </div>
+    </div>
+    <section id="logedit-sets-section">
+      <h2 class="section-title sets-title">Sets</h2>
+      <div id="logedit-sets" class="items"></div>
+      <div id="logedit-sets-empty" class="empty-state hidden">No sets yet.</div>
+      <button id="logedit-add-set" class="text-btn" type="button">+ Add set</button>
+      <p id="logedit-note" class="entry-meta">Times were measured by the timer and can't be changed.</p>
+    </section>
+    <div class="preview-bar">
+      <button id="logedit-save" class="btn primary wide" type="button">Save</button>
+    </div>
   </main>
 
   <!-- Running -->

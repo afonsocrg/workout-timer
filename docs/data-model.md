@@ -12,7 +12,7 @@ Data lives in `localStorage`, on the device, under three keys:
 |--------------------------|----------------|--------------|
 | `workout-timer.version`  | number         | Data is created or migrated. |
 | `workout-timer.workouts` | `Workout[]`    | Any edit to a workout, or the list order (Workouts tab order). |
-| `workout-timer.log`      | `LogEntry[]`   | A run finishes, or an entry is removed. Oldest first. |
+| `workout-timer.log`      | `LogEntry[]`   | A run finishes, or an entry is added by hand, edited or removed. Oldest first (by `endedAt`). |
 
 The workouts and the log are separate so that editing a workout (saved on
 every keystroke) doesn't rewrite the whole history.
@@ -33,8 +33,10 @@ Work       { id, type: 'work', name, dur, reps?, toFailure?, weight?, unit? }
 Rest       { id, type: 'rest', dur }
 Intervals  { id, type: 'intervals', name, rounds, restBetween, steps: Step[] }
 
-LogEntry   { id, workoutId, name, status, startedAt, endedAt, planned, dur, segs: LogSeg[] }
+LogEntry   { id, source, kind, name, status, startedAt, endedAt, dur, createdAt, editedAt?,
+             workoutId?, planned?, segs: LogSeg[], distance?, distUnit? }
 LogSeg     { type, label, stepId?, round?, planned, reps?, toFailure?, weight?, unit?, took, skipped?, startedAt, endedAt }
+ManualSet  { type: 'work', label, stepId?, round?, reps?, toFailure?, weight?, unit?, took? }
 ```
 
 ### Workout
@@ -96,22 +98,38 @@ while the app stays open.
 
 ### LogEntry
 
-One per finished run. It records **what actually happened**, so it stays
-meaningful after the workout is edited or deleted. "Get ready" is not included.
+Two sources:
+
+- **Timer** (`source: 'timer'`): one per finished run. It records **what
+  actually happened**, so it stays meaningful after the workout is edited or
+  deleted. "Get ready" is not included.
+- **Manual** (`source: 'manual'`): entered by hand, of a `kind` listed in
+  `MANUAL_KINDS` in `app.js`: `'workout'` (sets, no rests), `'run'`
+  (distance) or `'surf'`. Nothing in it was measured.
+
+Both can be edited after saving. A timer entry only takes corrections to what
+was entered or assumed: its name, and each work segment's `label`, `reps` and
+`weight` / `unit`. Its times, and which segments there were, never change.
 
 | Field       | Type          | Notes |
 |-------------|---------------|-------|
 | `id`        | string        | |
-| `workoutId` | string        | The workout that was run (it may since have been edited or deleted). |
-| `name`      | string        | Copy of the workout name at the time. |
+| `source`    | `'timer'` \| `'manual'` | |
+| `kind`      | `'workout'` \| `'run'` \| `'surf'` | Always `'workout'` for timer entries. |
+| `workoutId` | string, optional | The workout that was run (it may since have been edited or deleted). Always set on timer entries; on a manual workout, only when it started from a plan. |
+| `name`      | string        | Copy of the workout name at the time; editable. A new run or surf is called "Run" / "Surf". |
 | `status`    | `'done'`      | Only finished runs are logged for now; room for `'cancelled'`. |
-| `startedAt` | number (ms)   | Wall-clock start of the first segment (after "Get ready"). |
-| `endedAt`   | number (ms)   | Wall-clock end of the last segment. The Log tab and calendar use this. |
-| `planned`   | number (ms)   | Planned length: sum of the segments' `planned`. |
-| `dur`       | number (ms)   | Time actually spent: sum of the segments' `took` (no pauses, no "Get ready"). |
-| `segs`      | `LogSeg[]`    | The run, segment by segment (see below). |
+| `startedAt` | number (ms)   | Timer: wall-clock start of the first segment (after "Get ready"). Manual: the "When" entered. |
+| `endedAt`   | number (ms)   | Timer: wall-clock end of the last segment. Manual: `startedAt + dur`, or `startedAt` when `dur` is `null`. The Log tab, calendar and streak use this. |
+| `planned`   | number (ms), timer only | Planned length: sum of the segments' `planned`. |
+| `dur`       | number (ms), or `null` | Timer: time actually spent, sum of the segments' `took` (no pauses, no "Get ready"). Manual: as entered; `null` = not known ("Don't know"), shown as "–". |
+| `segs`      | `LogSeg[]` / `ManualSet[]` | Timer: the run, segment by segment. Manual workout: its sets. Run / surf: `[]`. |
+| `distance`  | number, optional | Run only: as entered (up to two decimals), in `distUnit`. No conversion. |
+| `distUnit`  | `'km'` \| `'mi'` | Set exactly when `distance` is. A new run starts in the unit of the latest entry that has one. |
+| `createdAt` | number (ms)   | When it was saved (for timer entries from before version 2: `endedAt`). |
+| `editedAt`  | number (ms), optional | When it was last edited. Original values aren't kept. |
 
-`endedAt - startedAt - dur` = total time paused.
+Timer entries: `endedAt - startedAt - dur` = total time paused.
 
 ### LogSeg
 
@@ -271,7 +289,32 @@ Estimated length: 120 + 30 + 3 × (45 + 20 + 40 + 20 + 40) + 2 × 60 = 765s
 ```
 
 Here the rest lasted 35s of wall time but `took` 20s: it was paused for 15s.
-The push-ups took 47s against an estimate of 40s.
+The push-ups took 47s against an estimate of 40s. (Since version 2 this entry
+also has `"source": "timer", "kind": "workout"` and `createdAt`.)
+
+### ManualSet
+
+One per set of a manual workout, in the order entered. The same fields as a
+`LogSeg` mean the same things, so the "last time" hint on sets to failure
+(matched by `stepId`) works across timer and manual entries.
+
+| Field       | Type                 | Notes |
+|-------------|----------------------|-------|
+| `type`      | `'work'`             | Manual workouts have no rests. |
+| `label`     | string               | The exercise, as entered ("Work" if left empty). |
+| `stepId`, `round` | optional       | Set when the set came from a plan (expanded like a run: one set per round). |
+| `reps`      | number, optional     | Reps done. For a set to failure, required. |
+| `toFailure` | `true`, optional     | It was a set to failure. |
+| `weight`, `unit` | optional        | As on Work. |
+| `took`      | number (ms), optional | For a timed set (e.g. a 0:30 plank): its length. Rep sets have none. |
+
+A manual run of 5.2 km:
+
+```json
+{ "id": "m1a2b3c4", "source": "manual", "kind": "run", "name": "Run", "status": "done",
+  "startedAt": 1795300000000, "endedAt": 1795301530000, "dur": 1530000,
+  "distance": 5.2, "distUnit": "km", "segs": [], "createdAt": 1795302000000 }
+```
 
 ## Versions and migrations
 
@@ -291,7 +334,8 @@ migration is never edited.
 
 | Version | Shape |
 |---------|-------|
-| 1       | As described on this page. |
+| 1       | Log entries were all timer runs: no `source`, `kind` or `createdAt`. |
+| 2       | As described on this page. Migration: every entry gets `source: 'timer'`, `kind: 'workout'`, `createdAt: endedAt`. |
 
 ### Before versioning
 
@@ -317,9 +361,10 @@ Workouts and the log can be exported to, and imported from, JSON files:
 - **Export:** one workout (⋯ menu on the Workouts tab), saved as
   `<name>.workout.json`; or the whole log (⋯ on the Log tab), saved as
   `workout-log-YYYY-MM-DD.json`. On phones this opens the share sheet.
-- **`version`** is the `SCHEMA_VERSION` the data is in. Import refuses a file
-  with any other version (no migrations on import yet), a file without
-  `app: "workout-timer"`, and data not in the shapes above.
+- **`version`** is the `SCHEMA_VERSION` the data is in. A file from an older
+  version is upgraded with the same `MIGRATIONS` as stored data. Import refuses
+  a file from a newer version, a file without `app: "workout-timer"`, and data
+  not in the shapes above.
 - **Importing workouts** adds them at the end of the list. They keep their ids,
   so an imported log still points at them, unless any id is already taken
   (e.g. the same workout imported twice): then the copy gets fresh ids, like

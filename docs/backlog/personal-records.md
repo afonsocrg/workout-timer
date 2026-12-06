@@ -44,4 +44,4 @@ Makes progress visible and motivating at a glance.
 - Say which record was beaten ("Pull-ups: 14 reps, best was 12") on the log
   entry screen, and on the done screen right after the run?
 - With weighted work: records per weight, or heaviest weight for N reps?
-- Do [manual entries](manual-log-entries.md) count?
+- Manual entries count: the user is trusted (decision log, "Manual log entries"). Runs and surfs have no records yet.

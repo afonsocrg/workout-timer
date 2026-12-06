@@ -7,6 +7,46 @@ Format: **date — title**, then *Decision*, *Why*, and (if any) *Consequences*.
 
 ---
 
+## 2026-12-06 — Manual log entries, and editing the log
+
+**Decision.** Log entries have a `source`: `timer` (a run, as before) or
+`manual` (entered by hand, + on the Log tab). Manual entries have a `kind`
+from one table in the code (`MANUAL_KINDS`): a **workout** (sets), a **run**
+(distance in km or mi, as entered) or a **surf**. Every manual entry has a
+"When" and an optional duration ("Don't know" stores `dur: null`).
+A manual workout can start from a plan, also from "Log without timer" on the
+preview: the plan is expanded like a run (one set per round), rests are
+dropped, and each set starts with the plan's name, amount and weight, except
+sets to failure, which start blank and must be filled in (or removed). Before
+saving, everything can be changed: names, amounts, weights, order, adding and
+removing sets. Any entry can be edited later. On timer entries only what was
+entered or assumed can change (name, set names, reps, weights); times were
+measured and stay as they are. Entries record `createdAt` and `editedAt`,
+shown muted on the entry screen. Leaving the editor with changes needs a
+second tap ("Discard?"). Schema version 2; import now upgrades older files
+with `MIGRATIONS` instead of refusing them.
+
+**Why.** The log and calendar show consistency, and runs, surfs and
+notepad-only gym sessions count too. Starting from a plan makes logging after
+the fact a matter of adjusting a few numbers. The user is trusted, so manual
+entries count like timer ones everywhere (stats, streak, the "last time" hint
+on sets to failure, and personal records when built). Blank sets to failure
+avoid inventing a count. Rests are left out because nobody writes them down.
+A timer entry is corrected rather than rewritten so that its measured detail
+stays true. A version bump (rather than optional fields, as before) because
+`dur` can now be `null` and `workoutId` / `planned` can be missing, which an
+older build would misread; with it, import had to learn migrations or every
+existing backup would stop importing.
+
+**Consequences.**
+- The distance unit isn't a stored preference: a new run takes the unit of
+  the latest entry that has one.
+- Runs and surfs have no records. The Log and calendar look the same for every
+  source; how they show manual and edited entries is to be reworked once there
+  are real examples.
+- Original values of an edited entry aren't kept.
+- A build older than this one can't read version 2 data.
+
 ## 2026-12-06 — Streak on Home
 
 **Decision.** The Home header shows the current streak, right of the title:

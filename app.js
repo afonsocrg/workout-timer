@@ -17,8 +17,12 @@
 // Rest      { id, type: 'rest', dur }
 // Intervals { id, type: 'intervals', name, rounds, restBetween, steps: Step[] }
 //             repeats its steps for N rounds, resting restBetween sec between them
-// LogEntry  { id, workoutId, name, status, startedAt, endedAt, planned, dur, segs }
-//             what actually happened in one run (see logEntry); times in ms
+// LogEntry  { id, source, kind, name, status, startedAt, endedAt, dur, createdAt, editedAt?,
+//             workoutId?, planned?, segs, distance?, distUnit? }
+//             source 'timer': what actually happened in one run (see logEntry).
+//             source 'manual': entered by hand, of a kind in MANUAL_KINDS
+//             ('workout' with sets and no rests, 'run', 'surf'); dur may be
+//             null (not known). Times in ms.
 //
 // Plan durations are in seconds; everything in the log is in milliseconds.
 // Every item and step has a stable id; log segments point back to it (stepId).
@@ -59,6 +63,18 @@ const PREP_SEC = 5;
 const DEFAULT_REPS = 10;
 const MAX_REPS = 200;
 const FAILURE = 'failure'; // first value of the reps wheel: no fixed count
+
+/**
+ * Kinds of manual log entry (source 'manual'). name: what a new one is called.
+ * distance: it has a distance (in DIST_UNITS, stored as entered). A workout
+ * has sets; the others only a time and a duration.
+ */
+const MANUAL_KINDS = {
+  workout: { label: 'Workout', name: '' },
+  run: { label: 'Run', name: 'Run', distance: true },
+  surf: { label: 'Surf', name: 'Surf' },
+};
+const DIST_UNITS = ['km', 'mi'];
 
 function seedWorkouts() {
   return [
@@ -103,7 +119,7 @@ function nextIntervalName(items) {
 // On load, MIGRATIONS bring older data up to SCHEMA_VERSION.
 // ---------------------------------------------------------------------------
 
-const SCHEMA_VERSION = 1;
+const SCHEMA_VERSION = 2;
 const KEYS = {
   version: 'workout-timer.version',
   workouts: 'workout-timer.workouts',
@@ -115,7 +131,12 @@ const KEYS = {
  * To change the stored shape: bump SCHEMA_VERSION, add the step here, and log
  * it in docs/decisions.md. Never edit a step that has shipped.
  */
-const MIGRATIONS = {};
+const MIGRATIONS = {
+  // 1 → 2: entries say where they came from; all earlier ones were timer runs
+  1: (data) => {
+    for (const e of data.log) Object.assign(e, { source: 'timer', kind: 'workout', createdAt: e.endedAt });
+  },
+};
 
 /**
  * Data saved before versioning (one 'workout-timer-v2' object). Workouts are
@@ -596,12 +617,19 @@ function lastRepsDone(seg) {
       const s = timer.segs[i];
       if (s.stepId === seg.stepId && s.repsDone) return s.repsDone;
     }
-    for (let i = store.log.length - 1; i >= 0; i--) {
-      const s = store.log[i].segs?.findLast?.((x) => x.stepId === seg.stepId && x.toFailure && x.reps > 0);
-      if (s) return s.reps;
-    }
+    const logged = lastLoggedReps(seg.stepId);
+    if (logged) return logged;
   }
   return DEFAULT_REPS;
+}
+
+/** Reps done the last time a set to failure of this step was logged (timer or manual), else 0. */
+function lastLoggedReps(stepId) {
+  for (let i = store.log.length - 1; i >= 0; i--) {
+    const s = store.log[i].segs?.findLast?.((x) => x.stepId === stepId && x.toFailure && x.reps > 0);
+    if (s) return s.reps;
+  }
+  return 0;
 }
 
 /** The big middle button: Done on a rep segment, Pause / Resume otherwise. */
@@ -671,9 +699,12 @@ function logEntry(w, segs) {
   const ran = segs.filter((s) => s.type !== 'prep');
   return {
     id: uid(),
+    source: 'timer',
+    kind: 'workout',
     workoutId: w.id,
     name: w.name || 'Untitled',
     status: 'done',
+    createdAt: Date.now(),
     startedAt: ran[0].startedAt,
     endedAt: ran[ran.length - 1].endedAt,
     planned: totalOf(ran) * 1000,
@@ -1075,7 +1106,7 @@ function bindCount(btn, title, get, set, min = 1, max = 99, { render = (n) => { 
 // Views & tab bar
 // ---------------------------------------------------------------------------
 
-const VIEWS = ['home', 'workouts', 'log', 'entry', 'edit', 'preview', 'run', 'done'];
+const VIEWS = ['home', 'workouts', 'log', 'entry', 'logedit', 'edit', 'preview', 'run', 'done'];
 const TAB_VIEWS = ['home', 'workouts', 'log'];
 
 function show(view) {
@@ -1396,11 +1427,18 @@ function openPreview(w, { back = openWorkouts } = {}) {
   }
   if (!segs.length) list.appendChild(el('li', 'empty-state', 'Nothing to do yet: this workout has no steps.'));
   $('preview-start').disabled = !hasWork(segs);
+  $('preview-log').disabled = !hasWork(segs);
   show('preview');
 }
 
 $('preview-back').addEventListener('click', () => previewBack());
 $('preview-start').addEventListener('click', () => previewing && startWorkout(previewing));
+$('preview-log').addEventListener('click', () => {
+  if (!previewing) return;
+  const w = previewing;
+  const back = previewBack;
+  openDraft({ kind: 'workout', plan: w, back: () => openPreview(w, { back }) });
+});
 
 // ----- Small popover menu (e.g. the ⋯ on a workout row) -----
 
@@ -1561,7 +1599,7 @@ function openLog(focusDay) {
   const todayKey = dayKey(now);
   const yesterdayKey = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
 
-  if (!keys.length) list.appendChild(el('div', 'empty-state', 'Finish a workout and it will show up here.'));
+  if (!keys.length) list.appendChild(el('div', 'empty-state', 'Finish a workout and it will show up here, or tap + to add one by hand.'));
 
   for (const k of keys) {
     const [y, m, d] = k.split('-').map(Number);
@@ -1581,10 +1619,10 @@ function openLog(focusDay) {
       open.append(
         el('span', 'log-time', clockTime(e.endedAt)),
         el('span', 'log-name', e.name),
-        el('span', 'log-dur', fmt(e.dur / 1000)), // log times are in ms
+        el('span', 'log-dur', durText(e.dur)),
         el('span', 'chev', '›'),
       );
-      open.addEventListener('click', () => openEntry(e));
+      open.addEventListener('click', () => { entryScroll = window.scrollY; openEntry(e); });
       row.appendChild(open);
       const del = el('button', 'icon-btn trash');
       del.type = 'button';
@@ -1616,40 +1654,62 @@ function openLog(focusDay) {
 }
 
 const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
+/** A log duration (ms), or "–" when it isn't known (a manual entry's dur: null). */
+const durText = (ms) => (ms === null || ms === undefined ? '–' : fmt(ms / 1000));
+/** "6 Dec, 14:05" (with the year when it isn't this one). */
+const dateTimeText = (ms) => {
+  const d = new Date(ms);
+  return d.toLocaleString([], {
+    day: 'numeric', month: 'short', ...(d.getFullYear() !== new Date().getFullYear() && { year: 'numeric' }),
+    hour: '2-digit', minute: '2-digit',
+  });
+};
 
-// ----- One log entry: the run segment by segment, as it happened -----
+// ----- One log entry: a run segment by segment, or what was entered by hand -----
 
 let entryScroll = 0; // where the Log tab was scrolled to, to come back to it
+let viewing = null; // the entry on screen
 
 /**
- * Every segment of a logged run (all times in the log are ms): when it started
+ * A timer entry: every segment (all times in the log are ms), when it started
  * into the run, what it was, and how it went: time taken, reps done, skipped,
  * time paused in it. Above them, totals: active, planned, paused, reps.
+ * A manual entry: what was entered (time, distance and pace, or the sets).
+ * Under it, muted: when it was created and last modified.
  */
 function openEntry(e) {
-  entryScroll = window.scrollY;
+  viewing = e;
   const sec = (ms) => fmt(ms / 1000);
+  const manual = e.source === 'manual';
   const start = new Date(e.startedAt);
   const now = new Date();
+  const known = e.dur !== null;
   $('entry-name').textContent = e.name;
   $('entry-when').textContent = `${start.toLocaleDateString([], {
     weekday: 'long', day: 'numeric', month: 'long', ...(start.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
-  })} · ${clockTime(e.startedAt)} – ${clockTime(e.endedAt)}`;
+  })} · ${clockTime(e.startedAt)}${known ? ` – ${clockTime(e.endedAt)}` : ''}`;
 
   const segs = e.segs || [];
-  const paused = e.endedAt - e.startedAt - e.dur;
   const reps = segs.reduce((a, s) => a + (s.type === 'work' && !s.skipped && s.reps > 0 ? s.reps : 0), 0);
   const stat = (value, label) => {
     const d = el('div', 'entry-stat');
     d.append(el('b', '', value), el('span', '', label));
     return d;
   };
-  $('entry-stats').replaceChildren(
-    stat(sec(e.dur), 'active'),
-    stat(sec(e.planned), 'planned'),
-    ...(paused >= 1000 ? [stat(sec(paused), 'paused')] : []),
-    ...(reps ? [stat(String(reps), 'reps')] : []),
-  );
+  const stats = [];
+  if (manual) {
+    if (known) stats.push(stat(sec(e.dur), 'time'));
+    if (e.distance !== undefined) stats.push(stat(`${e.distance} ${e.distUnit}`, 'distance'));
+    if (known && e.dur > 0 && e.distance > 0) stats.push(stat(`${sec(e.dur / e.distance)}`, `per ${e.distUnit}`));
+    if (e.kind === 'workout') stats.push(stat(String(segs.length), segs.length === 1 ? 'set' : 'sets'));
+  } else {
+    const paused = e.endedAt - e.startedAt - e.dur;
+    stats.push(stat(sec(e.dur), 'active'), stat(sec(e.planned), 'planned'));
+    if (paused >= 1000) stats.push(stat(sec(paused), 'paused'));
+  }
+  if (reps) stats.push(stat(String(reps), 'reps'));
+  $('entry-stats').replaceChildren(...stats);
+  $('entry-stats').classList.toggle('hidden', !stats.length);
 
   // Rounds per step, to say "Round 2 of 3"
   const rounds = new Map();
@@ -1657,13 +1717,14 @@ function openEntry(e) {
 
   const list = $('entry-list');
   list.replaceChildren();
+  list.classList.toggle('hidden', e.kind !== 'workout');
   for (const s of segs) {
     const row = el('li', `preview-row is-${s.type}${s.skipped ? ' is-skipped' : ''}`);
     const text = el('span', 'list-text');
     text.appendChild(el('span', 'preview-label', s.label));
     const isRepSeg = s.type === 'work' && (s.reps > 0 || s.toFailure);
     const notes = [];
-    if (s.round && s.stepId) notes.push(`Round ${s.round} of ${rounds.get(s.stepId)}`);
+    if (s.round && rounds.get(s.stepId) > 1) notes.push(`Round ${s.round} of ${rounds.get(s.stepId)}`);
     if (s.toFailure) notes.push('To failure');
     if (s.skipped) notes.push(isRepSeg ? 'Skipped' : `Skipped · planned ${sec(s.planned)}`);
     const pausedIn = s.endedAt - s.startedAt - s.took;
@@ -1672,19 +1733,451 @@ function openEntry(e) {
 
     // Rep steps lead with the reps (after the weight); the time they took goes underneath
     const amount = el('span', 'entry-amount');
-    amount.appendChild(amountEl(s, isRepSeg ? (s.reps > 0 ? repsText(s.reps) : '–') : sec(s.took)));
-    if (isRepSeg) amount.appendChild(el('span', 'list-sub', sec(s.took)));
+    amount.appendChild(amountEl(s, isRepSeg ? (s.reps > 0 ? repsText(s.reps) : '–') : durText(s.took)));
+    if (isRepSeg && s.took !== undefined) amount.appendChild(el('span', 'list-sub', sec(s.took)));
 
-    row.append(el('span', 'preview-at', sec(s.startedAt - e.startedAt)), text, amount);
+    // Manual sets have no times into the run
+    row.append(...(manual ? [] : [el('span', 'preview-at', sec(s.startedAt - e.startedAt))]), text, amount);
     list.appendChild(row);
   }
-  if (!segs.length) list.appendChild(el('li', 'empty-state', 'No step-by-step details for this run.'));
+  if (!segs.length) list.appendChild(el('li', 'empty-state', manual ? 'No sets logged.' : 'No step-by-step details for this run.'));
+
+  $('entry-meta').textContent = [
+    `Created ${dateTimeText(e.createdAt)}`,
+    ...(e.editedAt ? [`Last modified ${dateTimeText(e.editedAt)}`] : []),
+  ].join(' · ');
   show('entry');
 }
 
 $('entry-back').addEventListener('click', () => {
   openLog();
   window.scrollTo(0, entryScroll);
+});
+$('entry-edit').addEventListener('click', () => viewing && openDraft({ entry: viewing, back: () => openEntry(viewing) }));
+
+// ----- Adding and editing log entries -----
+//
+// One editor for both. A draft holds the values being edited; nothing is
+// stored until Save. Manual entries: everything can change but the kind.
+// Timer entries: only what was entered or assumed (names, reps, weights);
+// times were measured, and which sets there were can't change either.
+//
+// A row of the editor ("set"):
+//   { label, stepId?, round?, mode: 'time' | 'reps', secs, reps?, toFailure,
+//     weighted, weight, unit, seg? }
+// seg: for a timer entry, the log segment it corrects.
+
+let draft = null;
+let discardTimer = null; // the back button is armed to discard changes
+
+/** The unit a new distance starts in: the one in the latest run that has one, else km. */
+function defaultDistUnit() {
+  return store.log.findLast((e) => e.distUnit)?.distUnit || DIST_UNITS[0];
+}
+
+/** A plan's work steps as sets, the way a run would go through them (rests dropped). */
+function setsFromPlan(w) {
+  return buildSegments(w).filter((s) => s.type === 'work').map((s) => ({
+    label: s.label,
+    ...(s.stepId && { stepId: s.stepId }),
+    ...(s.round && { round: s.round }),
+    mode: isReps(s) ? 'reps' : 'time',
+    secs: isReps(s) ? 0 : s.dur,
+    ...(s.reps && { reps: s.reps }), // a set to failure starts blank: there's no count to assume
+    toFailure: !!s.toFailure,
+    weighted: s.weight !== undefined,
+    weight: s.weight || 0,
+    unit: s.unit || defaultUnit(),
+  }));
+}
+
+/** A logged work segment (timer or manual) as a set. */
+function setFromSeg(g, { keepSeg = false } = {}) {
+  const reps = g.reps > 0 || g.toFailure;
+  return {
+    label: g.label,
+    ...(g.stepId && { stepId: g.stepId }),
+    ...(g.round && { round: g.round }),
+    mode: reps ? 'reps' : 'time',
+    secs: g.took ? Math.round(g.took / 1000) : 0,
+    ...(g.reps > 0 && { reps: g.reps }),
+    toFailure: !!g.toFailure,
+    weighted: g.weight !== undefined,
+    weight: g.weight || 0,
+    unit: g.unit || defaultUnit(),
+    ...(keepSeg && { seg: g }),
+  };
+}
+
+/** A set as a manual log segment: no times into the run; took only for a timed set. */
+function segOfSet(r) {
+  return {
+    type: 'work',
+    label: r.label.trim() || 'Work',
+    ...(r.stepId && { stepId: r.stepId }),
+    ...(r.round && { round: r.round }),
+    ...(r.mode === 'reps'
+      ? { ...(r.reps > 0 && { reps: r.reps }), ...(r.toFailure && { toFailure: true }) }
+      : { took: r.secs * 1000 }),
+    ...(r.weighted && r.weight > 0 && { weight: r.weight, unit: r.unit }),
+  };
+}
+
+/**
+ * Open the entry editor.
+ *   { entry }        edit a saved entry (timer or manual)
+ *   { kind, plan? }  a new manual entry; a workout can start from a plan
+ * back(): where Back (and Save, for a new entry: then the entry is shown) go.
+ */
+function openDraft({ entry, kind, plan, back }) {
+  if (entry) {
+    draft = {
+      entry,
+      source: entry.source,
+      kind: entry.kind,
+      name: entry.name,
+      startedAt: entry.startedAt,
+      dur: entry.dur,
+      distance: entry.distance === undefined ? '' : String(entry.distance),
+      distUnit: entry.distUnit || defaultDistUnit(),
+      // A timer entry's rests aren't shown: nothing in them was entered
+      sets: entry.segs.filter((g) => g.type === 'work').map((g) => setFromSeg(g, { keepSeg: entry.source === 'timer' })),
+    };
+  } else {
+    draft = {
+      entry: null,
+      source: 'manual',
+      kind,
+      name: plan ? plan.name || 'Untitled' : MANUAL_KINDS[kind].name,
+      startedAt: Date.now(),
+      dur: plan ? planDuration(plan) * 1000 : null, // the plan's estimate, rests included
+      distance: '',
+      distUnit: defaultDistUnit(),
+      ...(plan && { workoutId: plan.id }),
+      sets: plan ? setsFromPlan(plan) : [],
+    };
+  }
+  draft.back = back;
+  draft.lastDur = draft.dur; // what "Don't know" goes back to
+  draft.saved = draftState();
+  renderDraft();
+  show('logedit');
+}
+
+/** The draft's values, to tell whether anything changed. */
+const draftState = () => JSON.stringify({
+  name: draft.name, startedAt: draft.startedAt, dur: draft.dur, distance: draft.distance,
+  distUnit: draft.distUnit, sets: draft.sets.map(({ seg, ...r }) => r),
+});
+const draftChanged = () => draftState() !== draft.saved;
+
+/** A timestamp (ms) as a datetime-local value, in local time. */
+const toLocalInput = (ms) => {
+  const d = new Date(ms);
+  return `${dayKey(d)}T${pad2(d.getHours())}:${pad2(d.getMinutes())}`;
+};
+
+function renderDraft() {
+  const d = draft;
+  const manual = d.source === 'manual';
+  disarmDiscard();
+  $('logedit-name').value = d.name;
+  $('logedit-name').placeholder = d.kind === 'workout' ? 'Workout name' : MANUAL_KINDS[d.kind].label;
+  $('logedit-fields').classList.toggle('hidden', !manual); // a timer entry's times were measured
+  $('logedit-when').value = toLocalInput(d.startedAt);
+  $('logedit-when').max = toLocalInput(Date.now());
+  paintDraftDur();
+  $('field-dist').classList.toggle('hidden', !MANUAL_KINDS[d.kind].distance);
+  $('logedit-dist').value = d.distance;
+  paintDistUnit();
+  $('logedit-sets-section').classList.toggle('hidden', d.kind !== 'workout');
+  $('logedit-add-set').classList.toggle('hidden', !manual);
+  $('logedit-note').classList.toggle('hidden', manual);
+  $('logedit-save').textContent = d.entry ? 'Save' : 'Add to log';
+  renderSets();
+}
+
+function paintDraftDur() {
+  const known = draft.dur !== null;
+  const btn = $('logedit-dur');
+  btn.textContent = known ? fmt(draft.dur / 1000) : '–';
+  btn.classList.toggle('unset', !known);
+  const chip = $('logedit-dur-unknown');
+  chip.classList.toggle('on', !known);
+  chip.setAttribute('aria-pressed', String(!known));
+}
+
+function paintDistUnit() {
+  const seg = $('logedit-dist-unit');
+  seg.replaceChildren(...DIST_UNITS.map((u) => {
+    const b = el('button', u === draft.distUnit ? 'on' : '', u);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(u === draft.distUnit));
+    b.addEventListener('click', () => { draft.distUnit = u; paintDistUnit(); });
+    return b;
+  }));
+}
+
+function renderSets() {
+  const list = $('logedit-sets');
+  list.replaceChildren(...draft.sets.map((r) => renderSetRow(r)));
+  $('logedit-sets-empty').classList.toggle('hidden', draft.sets.length > 0);
+}
+
+/** One set: the editor's step row (icon · name · weight · amount · delete). */
+function renderSetRow(r) {
+  const fixed = draft.source === 'timer';
+  const row = clone('step-tpl');
+  row.classList.add('item');
+  const name = row.querySelector('.step-name');
+  name.value = r.label;
+  name.placeholder = 'Exercise';
+  name.addEventListener('input', () => { r.label = name.value; });
+
+  // To failure: said next to the name, since the amount shows the reps done
+  const note = el('span', 'set-note', 'to failure');
+  name.after(note);
+  const paintNote = () => note.classList.toggle('hidden', !(r.mode === 'reps' && r.toFailure));
+  paintNote();
+
+  // The icon switches Work ↔ Weighted work (there are no rests in a log)
+  const kind = row.querySelector('.kind');
+  const weightBtn = row.querySelector('.weight');
+  const paintWeight = () => {
+    kind.classList.toggle('is-weighted', r.weighted);
+    kind.setAttribute('aria-label', `${r.weighted ? 'Weighted work' : 'Work'} (tap to change)`);
+    weightBtn.classList.toggle('hidden', !r.weighted);
+    weightBtn.classList.toggle('unset', !(r.weight > 0));
+    weightBtn.replaceChildren(r.weight > 0 ? String(r.weight) : '–', el('span', 'pill-unit', r.unit));
+  };
+  paintWeight();
+  kind.addEventListener('click', () => { r.weighted = !r.weighted; paintWeight(); });
+  weightBtn.addEventListener('click', () => {
+    let shown = [r.weight > 0 ? r.weight : DEFAULT_WEIGHT, r.unit];
+    const set = ([weight, unit]) => { Object.assign(r, { weight, unit }); paintWeight(); };
+    openPicker({
+      title: labelOf('work', r.label),
+      anchor: weightBtn,
+      columns: [
+        { values: range(1, MAX_WEIGHT), index: clamp(shown[0], 1, MAX_WEIGHT) - 1, group: 'Weight' },
+        { values: UNITS, index: Math.max(0, UNITS.indexOf(r.unit)), group: 'Weight' },
+      ],
+      onChange: (v) => { shown = v; set(v); },
+      onClose: () => { if (!(r.weight > 0)) set(shown); }, // closing keeps what the wheel shows
+    });
+  });
+
+  const amount = row.querySelector('.dur');
+  const paintAmount = () => {
+    const isRep = r.mode === 'reps';
+    const unset = isRep ? !(r.reps > 0) : !(r.secs > 0);
+    amount.classList.toggle('reps', isRep);
+    amount.classList.toggle('unset', unset);
+    if (isRep) amount.replaceChildren(unset ? '–' : String(r.reps), el('span', 'pill-unit', r.reps === 1 ? 'rep' : 'reps'));
+    else amount.textContent = unset ? 'Set' : fmt(r.secs);
+    paintNote();
+  };
+  paintAmount();
+  // A timer entry's timed sets were measured: their time can't change
+  amount.disabled = fixed && r.mode === 'time';
+  amount.addEventListener('click', () => {
+    let shownReps = r.reps > 0 ? r.reps : (r.stepId && lastLoggedReps(r.stepId)) || DEFAULT_REPS;
+    const views = {
+      reps: () => ({
+        columns: [{ values: range(1, MAX_REPS), index: clamp(shownReps, 1, MAX_REPS) - 1, group: 'Reps', wide: true }],
+        onChange: ([n]) => { shownReps = n; r.reps = n; paintAmount(); },
+        ...(!fixed && {
+          footer: {
+            text: r.toFailure ? 'To failure ✓' : 'Was it to failure?',
+            onClick: () => { r.toFailure = !r.toFailure; paintAmount(); return views.reps(); },
+          },
+        }),
+      }),
+      time: () => ({
+        columns: [
+          { values: range(0, 60), index: Math.min(60, Math.floor(r.secs / 60)), unit: 'min' },
+          secColumn(r.secs),
+        ],
+        onChange: ([m, sec]) => { r.secs = clamp(m * 60 + sec, 0, 3600); paintAmount(); },
+      }),
+    };
+    openPicker({
+      title: labelOf('work', r.label),
+      anchor: amount,
+      ...views[r.mode](),
+      ...(!fixed && {
+        modes: {
+          options: { time: 'Time', reps: 'Reps' },
+          current: r.mode,
+          onSelect: (key) => { r.mode = key; paintAmount(); return views[key](); },
+        },
+      }),
+      // Reps not entered yet (a set to failure): closing keeps what the wheel shows
+      onClose: () => { if (r.mode === 'reps' && !(r.reps > 0)) { r.reps = shownReps; paintAmount(); } },
+    });
+  });
+
+  const handle = row.querySelector('.drag-handle');
+  const del = row.querySelector('[data-act="delete"]');
+  if (fixed) {
+    handle.style.visibility = 'hidden'; // keeps the columns lined up
+    del.style.visibility = 'hidden';
+  } else {
+    bindDragHandle(handle, row, (from, to) => moveItem(draft.sets, from, to));
+    armToConfirm(del, () => {
+      draft.sets.splice(draft.sets.indexOf(r), 1);
+      renderSets();
+    });
+  }
+  return row;
+}
+
+$('logedit-name').addEventListener('input', (e) => { draft.name = e.target.value; });
+$('logedit-when').addEventListener('change', (e) => {
+  const t = new Date(e.target.value).getTime();
+  if (Number.isFinite(t)) draft.startedAt = t;
+  else e.target.value = toLocalInput(draft.startedAt); // cleared: keep what it was
+});
+$('logedit-dur').addEventListener('click', () => {
+  const btn = $('logedit-dur');
+  const sec = Math.round((draft.dur ?? draft.lastDur ?? 0) / 1000);
+  openPicker({
+    title: 'Duration',
+    anchor: btn,
+    columns: [
+      { values: range(0, 23), index: Math.min(23, Math.floor(sec / 3600)), unit: 'h' },
+      { values: range(0, 59), index: Math.floor((sec % 3600) / 60), unit: 'min' },
+      { values: range(0, 59), index: sec % 60, format: pad2, unit: 'sec' },
+    ],
+    onChange: ([h, m, s]) => {
+      draft.dur = (h * 3600 + m * 60 + s) * 1000;
+      draft.lastDur = draft.dur;
+      paintDraftDur();
+    },
+    // Opened from "don't know": closing keeps what the wheels show
+    onClose: () => { if (draft.dur === null && sec > 0) { draft.dur = sec * 1000; paintDraftDur(); } },
+  });
+});
+$('logedit-dur-unknown').addEventListener('click', () => {
+  if (draft.dur !== null) { draft.lastDur = draft.dur; draft.dur = null; } else draft.dur = draft.lastDur ?? null;
+  paintDraftDur();
+  if (draft.dur === null && !draft.lastDur) $('logedit-dur').click(); // nothing to go back to: pick one
+});
+$('logedit-dist').addEventListener('input', (e) => { draft.distance = e.target.value; });
+$('logedit-add-set').addEventListener('click', () => {
+  draft.sets.push({ label: '', mode: 'reps', secs: 0, toFailure: false, weighted: false, weight: 0, unit: defaultUnit() });
+  renderSets();
+  const name = $('logedit-sets').lastElementChild.querySelector('.step-name');
+  name.scrollIntoView({ block: 'center', behavior: 'smooth' });
+  focusName(name);
+});
+
+/** "5.2" or "5,2" → 5.2 (two decimals at most); '' → undefined; anything else → NaN. */
+function parseDistance(text) {
+  const t = text.trim().replace(',', '.');
+  if (!t) return undefined;
+  if (!/^\d*\.?\d*$/.test(t) || t === '.') return NaN;
+  return Math.round(parseFloat(t) * 100) / 100;
+}
+
+function saveDraft() {
+  const d = draft;
+  $('toast').classList.add('hidden'); // an earlier "fill this in" no longer applies
+  if (d.entry && !draftChanged()) return d.back();
+
+  if (d.source === 'timer') {
+    const e = d.entry;
+    e.name = d.name.trim() || e.name;
+    for (const r of d.sets) {
+      const g = r.seg;
+      g.label = r.label.trim() || g.label;
+      if (r.mode === 'reps' && r.reps > 0) g.reps = r.reps;
+      if (r.weighted && r.weight > 0) Object.assign(g, { weight: r.weight, unit: r.unit });
+      else { delete g.weight; delete g.unit; }
+    }
+    e.editedAt = Date.now();
+    saveLog();
+    return openEntry(e);
+  }
+
+  const missing = d.kind === 'workout' ? d.sets.findIndex((r) => (r.mode === 'reps' ? !(r.reps > 0) : !(r.secs > 0))) : -1;
+  if (missing !== -1) {
+    const r = d.sets[missing];
+    toast(r.toFailure ? 'Fill in the reps done in each set to failure, or remove the set.'
+      : 'Every set needs its reps or time. Fill it in, or remove the set.', { error: true });
+    const row = $('logedit-sets').children[missing];
+    row.scrollIntoView({ block: 'center', behavior: 'smooth' });
+    row.classList.add('flash');
+    setTimeout(() => row.classList.remove('flash'), 900);
+    return;
+  }
+  const distance = MANUAL_KINDS[d.kind].distance ? parseDistance(d.distance) : undefined;
+  if (Number.isNaN(distance)) {
+    toast('The distance should be a number, like 5.2', { error: true });
+    return $('logedit-dist').focus();
+  }
+
+  const fields = {
+    name: d.name.trim() || MANUAL_KINDS[d.kind].name || 'Untitled',
+    startedAt: d.startedAt,
+    endedAt: d.startedAt + (d.dur ?? 0),
+    dur: d.dur,
+    segs: d.kind === 'workout' ? d.sets.map(segOfSet) : [],
+    ...(distance !== undefined && { distance, distUnit: d.distUnit }),
+  };
+  let e = d.entry;
+  if (e) {
+    delete e.distance;
+    delete e.distUnit;
+    Object.assign(e, fields, { editedAt: Date.now() });
+  } else {
+    e = {
+      id: uid(), source: 'manual', kind: d.kind, status: 'done',
+      ...(d.workoutId && { workoutId: d.workoutId }),
+      ...fields, createdAt: Date.now(),
+    };
+    store.log.push(e);
+    entryScroll = 0;
+  }
+  store.log.sort((a, b) => a.endedAt - b.endedAt); // stored oldest first
+  saveLog();
+  openEntry(e);
+}
+
+$('logedit-save').addEventListener('click', saveDraft);
+
+/** Back: leaves at once, unless something changed; then a second tap is needed. */
+function disarmDiscard() {
+  clearTimeout(discardTimer);
+  discardTimer = null;
+  const btn = $('logedit-back');
+  btn.classList.remove('armed');
+  btn.textContent = '‹';
+}
+$('logedit-back').addEventListener('click', () => {
+  if (!draftChanged() || discardTimer) {
+    disarmDiscard();
+    return draft.back();
+  }
+  const btn = $('logedit-back');
+  btn.classList.add('armed');
+  btn.textContent = 'Discard?';
+  discardTimer = setTimeout(disarmDiscard, 3000);
+});
+
+$('log-add').addEventListener('click', () => {
+  const btn = $('log-add');
+  if (menuOpenFor === btn) return closeMenu();
+  const back = () => openLog();
+  const pickWorkout = () => openMenu(btn, [
+    { label: 'From scratch', action: () => openDraft({ kind: 'workout', back }) },
+    ...store.workouts.filter((w) => hasWork(buildSegments(w)))
+      .map((w) => ({ label: w.name || 'Untitled', action: () => openDraft({ kind: 'workout', plan: w, back }) })),
+  ]);
+  openMenu(btn, Object.entries(MANUAL_KINDS).map(([kind, { label }]) => ({
+    label,
+    action: kind === 'workout' ? pickWorkout : () => openDraft({ kind, back }),
+  })));
 });
 
 $('log-more').addEventListener('click', () => {
@@ -1700,8 +2193,8 @@ $('log-more').addEventListener('click', () => {
 // Import / export (JSON files)
 //
 // { app: 'workout-timer', version, exportedAt, workouts?: Workout[], log?: LogEntry[] }
-// `version` is the SCHEMA_VERSION the data is in; a file from another version
-// is refused (no migrations on import yet).
+// `version` is the SCHEMA_VERSION the data is in; an older file is brought up
+// to date with MIGRATIONS, a newer one is refused.
 // ---------------------------------------------------------------------------
 
 const EXPORT_APP = 'workout-timer';
@@ -1756,13 +2249,19 @@ function readExport(text, key, valid) {
   let data;
   try { data = JSON.parse(text); } catch (_) { throw new Error("That file isn't valid JSON."); }
   if (data?.app !== EXPORT_APP) throw new Error("That file wasn't exported from this app.");
-  if (data.version !== SCHEMA_VERSION) {
-    throw new Error(data.version > SCHEMA_VERSION
-      ? 'That file comes from a newer version of the app. Update the app, then try again.'
-      : `That file comes from an older version of the app (v${data.version}) and can't be imported.`);
+  if (!Number.isInteger(data.version) || data.version < 1) throw new Error("That file wasn't exported from this app.");
+  if (data.version > SCHEMA_VERSION) {
+    throw new Error('That file comes from a newer version of the app. Update the app, then try again.');
   }
   const list = data[key];
   if (!Array.isArray(list)) throw new Error(key === 'log' ? 'That file has no log in it.' : 'That file has no workouts in it.');
+  // An older file: bring it up to date the same way stored data is
+  if (data.version < SCHEMA_VERSION) {
+    const upgraded = { workouts: key === 'workouts' ? list : [], log: key === 'log' ? list : [] };
+    try {
+      for (let v = data.version; v < SCHEMA_VERSION; v++) MIGRATIONS[v](upgraded);
+    } catch (_) { throw new Error('That file is damaged: some of its data is not in the expected shape.'); }
+  }
   if (!list.every(valid)) throw new Error('That file is damaged: some of its data is not in the expected shape.');
   return list;
 }
@@ -1789,8 +2288,15 @@ function validWorkout(w) {
 }
 
 function validLogEntry(e) {
-  return !!e && isStr(e.id) && isStr(e.workoutId) && isStr(e.name) && isStr(e.status)
-    && [e.startedAt, e.endedAt, e.planned, e.dur].every(isNum) && Array.isArray(e.segs);
+  if (!e || !isStr(e.id) || !isStr(e.name) || !isStr(e.status) || !Array.isArray(e.segs)) return false;
+  if (![e.startedAt, e.endedAt, e.createdAt].every(isNum)) return false;
+  if (e.editedAt !== undefined && !isNum(e.editedAt)) return false;
+  if (e.source === 'timer') return e.kind === 'workout' && isStr(e.workoutId) && isNum(e.planned) && isNum(e.dur);
+  return e.source === 'manual' && Object.hasOwn(MANUAL_KINDS, e.kind)
+    && (e.dur === null || (isNum(e.dur) && e.dur >= 0))
+    && (e.workoutId === undefined || isStr(e.workoutId))
+    && (e.distance === undefined ? e.distUnit === undefined
+      : isNum(e.distance) && e.distance >= 0 && DIST_UNITS.includes(e.distUnit));
 }
 
 /** Every id in a workout: its own, its items' and their steps'. */

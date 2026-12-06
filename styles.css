@@ -435,6 +435,61 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
 .entry-stat span { font-size: 12px; color: var(--muted); }
 .entry-amount { flex: none; display: flex; flex-direction: column; align-items: flex-end; gap: 2px; }
 .preview-row.is-skipped .preview-label, .preview-row.is-skipped .preview-amount { opacity: 0.5; }
+/* Created / last modified: small and quiet, under everything else */
+.entry-meta { color: var(--muted); font-size: 13px; margin: 0; }
+.header-text { flex: none; padding: 8px 4px; }
+
+/* Two buttons in the preview's bar: Log without timer, then Start */
+.preview-bar { display: flex; gap: 10px; }
+.btn.secondary { flex: none; background: var(--surface-hi); color: var(--text); }
+.preview-bar .btn.wide { flex: 1; width: auto; }
+
+/* ---------- Adding / editing a log entry (sets reuse the editor's rows) ---------- */
+#logedit { padding-bottom: calc(var(--safe-bottom) + 96px); }
+.fields { margin: 0 0 24px; border-top: 1px solid var(--line); }
+.field { display: flex; align-items: center; gap: 10px; min-height: 52px; border-bottom: 1px solid var(--line); }
+.field-label { flex: 1; min-width: 0; color: var(--soft); font-size: 16px; }
+.field-input {
+  flex: none;
+  color-scheme: dark;
+  background: var(--surface);
+  border: none;
+  border-radius: 8px;
+  color: var(--text);
+  font: inherit;
+  font-size: 17px; /* 16px+ so iOS doesn't zoom in on focus */
+  font-variant-numeric: tabular-nums;
+  padding: 6px 8px;
+}
+input.field-input.dist { width: 90px; text-align: right; background: var(--surface); padding: 6px 8px; border-radius: 8px; }
+input.field-input.dist:focus { box-shadow: 0 0 0 1px var(--accent); border-radius: 8px; }
+.field .pill { margin-right: -10px; }
+.field .pill.unset { color: var(--faint); }
+.chip {
+  flex: none;
+  padding: 5px 10px;
+  border: none;
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--muted);
+  font-size: 14px;
+}
+.chip.on { background: var(--surface-hi); color: var(--text); }
+.seg.units { flex: none; margin: 0; background: var(--surface); }
+.seg.units button { padding: 5px 10px; }
+.sets-title { margin-top: 0; }
+.set-note { flex: none; color: var(--muted); font-size: 13px; white-space: nowrap; }
+.step .pill.dur:disabled { opacity: 1; cursor: default; }
+.icon-btn.back.armed {
+  width: auto;
+  padding: 0 10px;
+  background: var(--danger);
+  color: #fff;
+  font-size: 13px;
+  font-weight: 700;
+}
+#logedit-add-set { display: block; margin: 8px 0 16px; }
+#logedit-note { margin-top: 10px; }
 
 /* ---------- Editor ---------- */
 #edit { padding-bottom: calc(env(safe-area-inset-bottom) + 32px); }

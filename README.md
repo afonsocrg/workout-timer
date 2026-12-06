@@ -6,7 +6,8 @@ A small, installable interval timer for workouts. Plain HTML, CSS and JavaScript
 
 - **Home**: your current streak (🔥 days in a row with a workout), an activity calendar (days with a completed workout are green) and a row of your workouts — tap one to preview it (with a Start button), or tap its ▶ to start right away
 - **Workouts** tab: create, edit, reorder, duplicate (⋯ menu) and delete workouts
-- **Log** tab: every completed workout, grouped by day — tap one to see the run step by step: when each step started, time taken, reps done, skips and pauses
+- **Log** tab: every completed workout, grouped by day — tap one to see the run step by step: when each step started, time taken, reps done, skips and pauses. **Edit** corrects names, reps and weights (times were measured and stay as they are)
+- **Log by hand** (+ on Log): a run (time, distance, pace), a surf, or a workout done without the timer. A workout can start from a plan (also "Log without timer" on its preview): its sets are listed with the plan's reps, time and weight, ready to adjust before saving. The duration is optional ("Don't know")
 - **Import / export** a workout (⋯ menu, and the import button on Workouts) or the whole log (⋯ on Log) as a JSON file; imported log entries are merged in
 - **Workouts are a list of items**, each one of:
   - **Work** / **Rest**: a single timed step. A Work step can count **reps** instead (switch Time → Reps in its picker): the run shows the rep count and waits for you to tap **Done**. The first value on the reps wheel is **Failure**: as many reps as you can, and on **Done** the app asks how many you did (kept in the log) before moving on.

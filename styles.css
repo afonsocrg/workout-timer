@@ -586,9 +586,8 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
 .add-card {
   min-width: 0;
   display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: 2px;
+  align-items: center;
+  gap: 10px;
   padding: 10px 12px;
   border: 1px dashed var(--faint);
   border-radius: var(--radius);
@@ -601,6 +600,8 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
 .add-card.is-work b { color: var(--work); }
 .add-card.is-rest b { color: var(--rest); }
 .add-card small { font-size: 12px; color: var(--muted); }
+.add-text { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.add-card .kind { pointer-events: none; }
 
 /* ---------- Popover menu ---------- */
 .menu {

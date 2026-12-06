@@ -559,7 +559,10 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
   border-left: 2px solid var(--line);
 }
 .steps .step + .step { border-top: 1px solid var(--line); }
-.add-step { display: block; padding: 10px 0 0; font-size: 15px; }
+.add-step { display: flex; align-items: center; gap: 8px; padding: 10px 0 0; }
+.add-step-label { font-size: 15px; font-weight: 600; color: var(--accent); margin-right: 4px; }
+.add-step .kind { width: 40px; height: 32px; cursor: pointer; }
+.add-step .kind:active { filter: brightness(1.4); }
 
 /* Reordering. Grabbing a top-level item collapses every block to its header
    line, and the held item lifts off the list as a slightly smaller card. */

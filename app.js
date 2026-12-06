@@ -2014,16 +2014,15 @@ function renderIntervals(it, list) {
   const stepsEl = node.querySelector('.steps');
   for (const s of it.steps) stepsEl.appendChild(renderStep(s, it.steps, { minCount: 1, parentName: it.name }));
 
-  node.querySelector('.add-step').addEventListener('click', () => {
-    const lastStep = it.steps[it.steps.length - 1];
-    const step = lastStep?.type === 'work' ? rest(15) : work(DEFAULT_EXERCISE, 30);
+  node.querySelectorAll('[data-add-step]').forEach((btn) => btn.addEventListener('click', () => {
+    const step = NEW_STEP[btn.dataset.addStep]();
     it.steps.push(step);
     structureChanged();
     if (step.type === 'work') {
       const names = $('items').querySelector(`[data-id="${it.id}"]`).querySelectorAll('.step-name');
       focusName(names[names.length - 1]);
     }
-  });
+  }));
 
   bindDelete(node.querySelector('.block-head [data-act="delete"]'), list, it);
   bindDragHandle(node.querySelector('.collapse-btn'), node,
@@ -2081,6 +2080,13 @@ function focusName(input) {
   input.focus({ preventScroll: true });
   input.select();
 }
+
+/** New steps inside an Intervals block (shorter rests than at the top level). */
+const NEW_STEP = {
+  work: () => work(DEFAULT_EXERCISE, 30),
+  weighted: () => NEW_ITEM.weighted(),
+  rest: () => rest(15),
+};
 
 const NEW_ITEM = {
   work: () => work(DEFAULT_EXERCISE, 30),

@@ -238,7 +238,13 @@
         <button class="stat stat-rest" type="button" aria-label="Rest between rounds"><b class="stat-value"></b> <span class="stat-unit"></span></button>
       </div>
       <div class="steps"></div>
-      <button class="add-step text-btn" type="button">+ Add step</button>
+      <!-- One button per kind of step it can hold (same icons as the rows) -->
+      <div class="add-step" role="group" aria-label="Add step">
+        <span class="add-step-label">Add step</span>
+        <button class="kind" type="button" data-add-step="work" aria-label="Add work"><svg viewBox="0 0 24 24"><path d="M6.5 6.5v11M17.5 6.5v11M3.5 9.5v5M20.5 9.5v5M6.5 12h11"/></svg></button>
+        <button class="kind is-weighted" type="button" data-add-step="weighted" aria-label="Add weighted work"><svg viewBox="0 0 24 24"><path d="M8.5 10V8a3.5 3.5 0 0 1 7 0v2"/><circle cx="12" cy="15" r="5.5"/></svg></button>
+        <button class="kind is-rest" type="button" data-add-step="rest" aria-label="Add rest"><svg viewBox="0 0 24 24"><path d="M9 7v10M15 7v10"/></svg></button>
+      </div>
     </section>
   </template>
 

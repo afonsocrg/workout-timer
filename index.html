@@ -118,7 +118,10 @@
     </header>
     <div id="preview-summary" class="preview-summary"></div>
     <ol id="preview-list" class="preview-list"></ol>
-    <button id="preview-start" class="btn primary wide" type="button">Start</button>
+    <!-- Pinned to the bottom of the screen, so a long list needn't be scrolled to start -->
+    <div class="preview-bar">
+      <button id="preview-start" class="btn primary wide" type="button">Start</button>
+    </div>
   </main>
 
   <!-- One log entry: what happened in a run, step by step -->

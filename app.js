@@ -17,12 +17,14 @@
 // Rest      { id, type: 'rest', dur }
 // Intervals { id, type: 'intervals', name, rounds, restBetween, steps: Step[] }
 //             repeats its steps for N rounds, resting restBetween sec between them
-// LogEntry  { id, source, kind, name, status, startedAt, endedAt, dur, createdAt, editedAt?,
-//             workoutId?, planned?, segs, distance?, distUnit? }
-//             source 'timer': what actually happened in one run (see logEntry).
-//             source 'manual': entered by hand, of a kind in MANUAL_KINDS
-//             ('workout' with sets and no rests, 'run', 'surf'); dur may be
-//             null (not known). Times in ms.
+// LogEntry  { id, type, name, startedAt, endedAt, createdAt, editedAt?, ...fields of its type }
+//   type 'timer'    + workoutId, status, planned, dur, segs: LogSeg[]
+//                     what actually happened in one run of the timer (see logEntry)
+//   type 'workout'  + workoutId?, dur, sets: LogSet[]   entered by hand (no rests)
+//   type 'run'      + dur, distance?, distUnit?          entered by hand
+//   type 'surf'     + dur                                entered by hand
+//             Times in ms. A hand-entered dur may be null: not known.
+//             The types entered by hand are listed in MANUAL_TYPES.
 //
 // Plan durations are in seconds; everything in the log is in milliseconds.
 // Every item and step has a stable id; log segments point back to it (stepId).
@@ -65,12 +67,16 @@ const MAX_REPS = 200;
 const FAILURE = 'failure'; // first value of the reps wheel: no fixed count
 
 /**
- * Kinds of manual log entry (source 'manual'). name: what a new one is called.
- * distance: it has a distance (in DIST_UNITS, stored as entered). A workout
- * has sets; the others only a time and a duration.
+ * Log entry types entered by hand (every type but 'timer'), in the order the
+ * Log tab's + menu offers them. To add one: an entry here, its fields in
+ * validLogEntry() and saveDraft(), and docs/data-model.md.
+ *   label     shown in the + menu and as the name field's placeholder
+ *   name      what a new one is called (editable)
+ *   sets      it has sets (`sets: LogSet[]`)
+ *   distance  it has a distance (`distance` + `distUnit`)
  */
-const MANUAL_KINDS = {
-  workout: { label: 'Workout', name: '' },
+const MANUAL_TYPES = {
+  workout: { label: 'Workout', name: '', sets: true },
   run: { label: 'Run', name: 'Run', distance: true },
   surf: { label: 'Surf', name: 'Surf' },
 };
@@ -127,14 +133,17 @@ const KEYS = {
 };
 
 /**
- * MIGRATIONS[n] upgrades { workouts, log } in place from version n to n + 1.
+ * MIGRATIONS[n] upgrades { workouts, log } from version n to n + 1, in place
+ * (it may replace either list). Used both on load and on import of an older
+ * file, so a file from version 1 runs 1 → 2 → … → SCHEMA_VERSION.
  * To change the stored shape: bump SCHEMA_VERSION, add the step here, and log
  * it in docs/decisions.md. Never edit a step that has shipped.
  */
 const MIGRATIONS = {
-  // 1 → 2: entries say where they came from; all earlier ones were timer runs
+  // 1 → 2: entries have a type (all earlier ones were runs of the timer) and
+  // say when they were saved (for these, when the run ended)
   1: (data) => {
-    for (const e of data.log) Object.assign(e, { source: 'timer', kind: 'workout', createdAt: e.endedAt });
+    data.log = data.log.map((e) => ({ id: e.id, type: 'timer', ...e, createdAt: e.endedAt })); // type right after id
   },
 };
 
@@ -623,10 +632,13 @@ function lastRepsDone(seg) {
   return DEFAULT_REPS;
 }
 
-/** Reps done the last time a set to failure of this step was logged (timer or manual), else 0. */
+/** The exercises in an entry: a timer run's segments, or a hand-entered workout's sets. */
+const workDone = (e) => e.segs || e.sets || [];
+
+/** Reps done the last time a set to failure of this step was logged (timer or by hand), else 0. */
 function lastLoggedReps(stepId) {
   for (let i = store.log.length - 1; i >= 0; i--) {
-    const s = store.log[i].segs?.findLast?.((x) => x.stepId === stepId && x.toFailure && x.reps > 0);
+    const s = workDone(store.log[i]).findLast((x) => x.stepId === stepId && x.toFailure && x.reps > 0);
     if (s) return s.reps;
   }
   return 0;
@@ -699,8 +711,7 @@ function logEntry(w, segs) {
   const ran = segs.filter((s) => s.type !== 'prep');
   return {
     id: uid(),
-    source: 'timer',
-    kind: 'workout',
+    type: 'timer',
     workoutId: w.id,
     name: w.name || 'Untitled',
     status: 'done',
@@ -1447,7 +1458,7 @@ $('preview-log').addEventListener('click', () => {
   if (!previewing) return;
   const w = previewing;
   const back = previewBack;
-  openDraft({ kind: 'workout', plan: w, back: () => openPreview(w, { back }) });
+  openDraft({ type: 'workout', plan: w, back: () => openPreview(w, { back }) });
 });
 
 // ----- Small popover menu (e.g. the ⋯ on a workout row) -----
@@ -1690,7 +1701,7 @@ let viewing = null; // the entry on screen
 function openEntry(e) {
   viewing = e;
   const sec = (ms) => fmt(ms / 1000);
-  const manual = e.source === 'manual';
+  const manual = e.type !== 'timer';
   const start = new Date(e.startedAt);
   const now = new Date();
   const known = e.dur !== null;
@@ -1699,7 +1710,7 @@ function openEntry(e) {
     weekday: 'long', day: 'numeric', month: 'long', ...(start.getFullYear() !== now.getFullYear() && { year: 'numeric' }),
   })} · ${clockTime(e.startedAt)}${known ? ` – ${clockTime(e.endedAt)}` : ''}`;
 
-  const segs = e.segs || [];
+  const segs = workDone(e);
   const reps = segs.reduce((a, s) => a + (s.type === 'work' && !s.skipped && s.reps > 0 ? s.reps : 0), 0);
   const stat = (value, label) => {
     const d = el('div', 'entry-stat');
@@ -1711,7 +1722,7 @@ function openEntry(e) {
     if (known) stats.push(stat(sec(e.dur), 'time'));
     if (e.distance !== undefined) stats.push(stat(`${e.distance} ${e.distUnit}`, 'distance'));
     if (known && e.dur > 0 && e.distance > 0) stats.push(stat(`${sec(e.dur / e.distance)}`, `per ${e.distUnit}`));
-    if (e.kind === 'workout') stats.push(stat(String(segs.length), segs.length === 1 ? 'set' : 'sets'));
+    if (e.type === 'workout') stats.push(stat(String(segs.length), segs.length === 1 ? 'set' : 'sets'));
   } else {
     const paused = e.endedAt - e.startedAt - e.dur;
     stats.push(stat(sec(e.dur), 'active'), stat(sec(e.planned), 'planned'));
@@ -1727,7 +1738,7 @@ function openEntry(e) {
 
   const list = $('entry-list');
   list.replaceChildren();
-  list.classList.toggle('hidden', e.kind !== 'workout');
+  list.classList.toggle('hidden', e.type !== 'timer' && e.type !== 'workout');
   for (const s of segs) {
     const row = el('li', `preview-row is-${s.type}${s.skipped ? ' is-skipped' : ''}`);
     const text = el('span', 'list-text');
@@ -1819,8 +1830,8 @@ function setFromSeg(g, { keepSeg = false } = {}) {
   };
 }
 
-/** A set as a manual log segment: no times into the run; took only for a timed set. */
-function segOfSet(r) {
+/** An editor row as a LogSet (a hand-entered workout's set): took only for a timed set. */
+function setToLog(r) {
   return {
     type: 'work',
     label: r.label.trim() || 'Work',
@@ -1836,29 +1847,27 @@ function segOfSet(r) {
 /**
  * Open the entry editor.
  *   { entry }        edit a saved entry (timer or manual)
- *   { kind, plan? }  a new manual entry; a workout can start from a plan
+ *   { type, plan? }  a new entry by hand (a type in MANUAL_TYPES); a workout can start from a plan
  * back(): where Back (and Save, for a new entry: then the entry is shown) go.
  */
-function openDraft({ entry, kind, plan, back }) {
+function openDraft({ entry, type, plan, back }) {
   if (entry) {
     draft = {
       entry,
-      source: entry.source,
-      kind: entry.kind,
+      type: entry.type,
       name: entry.name,
       startedAt: entry.startedAt,
       dur: entry.dur,
       distance: entry.distance === undefined ? '' : String(entry.distance),
       distUnit: entry.distUnit || defaultDistUnit(),
       // A timer entry's rests aren't shown: nothing in them was entered
-      sets: entry.segs.filter((g) => g.type === 'work').map((g) => setFromSeg(g, { keepSeg: entry.source === 'timer' })),
+      sets: workDone(entry).filter((g) => g.type === 'work').map((g) => setFromSeg(g, { keepSeg: entry.type === 'timer' })),
     };
   } else {
     draft = {
       entry: null,
-      source: 'manual',
-      kind,
-      name: plan ? plan.name || 'Untitled' : MANUAL_KINDS[kind].name,
+      type,
+      name: plan ? plan.name || 'Untitled' : MANUAL_TYPES[type].name,
       startedAt: Date.now(),
       dur: plan ? planDuration(plan) * 1000 : null, // the plan's estimate, rests included
       distance: '',
@@ -1889,18 +1898,18 @@ const toLocalInput = (ms) => {
 
 function renderDraft() {
   const d = draft;
-  const manual = d.source === 'manual';
+  const manual = d.type !== 'timer';
   disarmDiscard();
   $('logedit-name').value = d.name;
-  $('logedit-name').placeholder = d.kind === 'workout' ? 'Workout name' : MANUAL_KINDS[d.kind].label;
+  $('logedit-name').placeholder = d.type === 'workout' || d.type === 'timer' ? 'Workout name' : MANUAL_TYPES[d.type].label;
   $('logedit-fields').classList.toggle('hidden', !manual); // a timer entry's times were measured
   $('logedit-when').value = toLocalInput(d.startedAt);
   $('logedit-when').max = toLocalInput(Date.now());
   paintDraftDur();
-  $('field-dist').classList.toggle('hidden', !MANUAL_KINDS[d.kind].distance);
+  $('field-dist').classList.toggle('hidden', !MANUAL_TYPES[d.type]?.distance);
   $('logedit-dist').value = d.distance;
   paintDistUnit();
-  $('logedit-sets-section').classList.toggle('hidden', d.kind !== 'workout');
+  $('logedit-sets-section').classList.toggle('hidden', d.type !== 'timer' && !MANUAL_TYPES[d.type].sets);
   $('logedit-add-set').classList.toggle('hidden', !manual);
   $('logedit-note').classList.toggle('hidden', manual);
   $('logedit-save').textContent = d.entry ? 'Save' : 'Add to log';
@@ -1936,7 +1945,7 @@ function renderSets() {
 
 /** One set: the editor's step row (icon · name · weight · amount · delete). */
 function renderSetRow(r) {
-  const fixed = draft.source === 'timer';
+  const fixed = draft.type === 'timer';
   const row = clone('step-tpl');
   row.classList.add('item');
   const name = row.querySelector('.step-name');
@@ -2095,7 +2104,7 @@ function saveDraft() {
   $('toast').classList.add('hidden'); // an earlier "fill this in" no longer applies
   if (d.entry && !draftChanged()) return d.back();
 
-  if (d.source === 'timer') {
+  if (d.type === 'timer') {
     const e = d.entry;
     e.name = d.name.trim() || e.name;
     for (const r of d.sets) {
@@ -2110,7 +2119,8 @@ function saveDraft() {
     return openEntry(e);
   }
 
-  const missing = d.kind === 'workout' ? d.sets.findIndex((r) => (r.mode === 'reps' ? !(r.reps > 0) : !(r.secs > 0))) : -1;
+  const t = MANUAL_TYPES[d.type];
+  const missing = t.sets ? d.sets.findIndex((r) => (r.mode === 'reps' ? !(r.reps > 0) : !(r.secs > 0))) : -1;
   if (missing !== -1) {
     const r = d.sets[missing];
     toast(r.toFailure ? 'Fill in the reps done in each set to failure, or remove the set.'
@@ -2121,28 +2131,28 @@ function saveDraft() {
     setTimeout(() => row.classList.remove('flash'), 900);
     return;
   }
-  const distance = MANUAL_KINDS[d.kind].distance ? parseDistance(d.distance) : undefined;
+  const distance = t.distance ? parseDistance(d.distance) : undefined;
   if (Number.isNaN(distance)) {
     toast('The distance should be a number, like 5.2', { error: true });
     return $('logedit-dist').focus();
   }
 
   const fields = {
-    name: d.name.trim() || MANUAL_KINDS[d.kind].name || 'Untitled',
+    name: d.name.trim() || t.name || 'Untitled',
     startedAt: d.startedAt,
     endedAt: d.startedAt + (d.dur ?? 0),
     dur: d.dur,
-    segs: d.kind === 'workout' ? d.sets.map(segOfSet) : [],
+    ...(t.sets && { sets: d.sets.map(setToLog) }),
     ...(distance !== undefined && { distance, distUnit: d.distUnit }),
   };
   let e = d.entry;
   if (e) {
-    delete e.distance;
+    delete e.distance; // may have been cleared
     delete e.distUnit;
     Object.assign(e, fields, { editedAt: Date.now() });
   } else {
     e = {
-      id: uid(), source: 'manual', kind: d.kind, status: 'done',
+      id: uid(), type: d.type,
       ...(d.workoutId && { workoutId: d.workoutId }),
       ...fields, createdAt: Date.now(),
     };
@@ -2180,13 +2190,13 @@ $('log-add').addEventListener('click', () => {
   if (menuOpenFor === btn) return closeMenu();
   const back = () => openLog();
   const pickWorkout = () => openMenu(btn, [
-    { label: 'From scratch', action: () => openDraft({ kind: 'workout', back }) },
+    { label: 'From scratch', action: () => openDraft({ type: 'workout', back }) },
     ...store.workouts.filter((w) => hasWork(buildSegments(w)))
-      .map((w) => ({ label: w.name || 'Untitled', action: () => openDraft({ kind: 'workout', plan: w, back }) })),
+      .map((w) => ({ label: w.name || 'Untitled', action: () => openDraft({ type: 'workout', plan: w, back }) })),
   ]);
-  openMenu(btn, Object.entries(MANUAL_KINDS).map(([kind, { label }]) => ({
+  openMenu(btn, Object.entries(MANUAL_TYPES).map(([type, { label }]) => ({
     label,
-    action: kind === 'workout' ? pickWorkout : () => openDraft({ kind, back }),
+    action: type === 'workout' ? pickWorkout : () => openDraft({ type, back }),
   })));
 });
 
@@ -2263,14 +2273,16 @@ function readExport(text, key, valid) {
   if (data.version > SCHEMA_VERSION) {
     throw new Error('That file comes from a newer version of the app. Update the app, then try again.');
   }
-  const list = data[key];
+  let list = data[key];
   if (!Array.isArray(list)) throw new Error(key === 'log' ? 'That file has no log in it.' : 'That file has no workouts in it.');
-  // An older file: bring it up to date the same way stored data is
+  // An older file: bring it up to date the same way stored data is, one
+  // version at a time (a migration may replace the lists, so read them back)
   if (data.version < SCHEMA_VERSION) {
     const upgraded = { workouts: key === 'workouts' ? list : [], log: key === 'log' ? list : [] };
     try {
       for (let v = data.version; v < SCHEMA_VERSION; v++) MIGRATIONS[v](upgraded);
     } catch (_) { throw new Error('That file is damaged: some of its data is not in the expected shape.'); }
+    list = upgraded[key];
   }
   if (!list.every(valid)) throw new Error('That file is damaged: some of its data is not in the expected shape.');
   return list;
@@ -2297,16 +2309,34 @@ function validWorkout(w) {
     && Array.isArray(it.steps) && it.steps.length > 0 && it.steps.every(validStep)));
 }
 
+/** A log entry in the shape of its type (see the LogEntry types in docs/data-model.md). */
 function validLogEntry(e) {
-  if (!e || !isStr(e.id) || !isStr(e.name) || !isStr(e.status) || !Array.isArray(e.segs)) return false;
-  if (![e.startedAt, e.endedAt, e.createdAt].every(isNum)) return false;
+  if (!e || !isStr(e.id) || !isStr(e.name) || ![e.startedAt, e.endedAt, e.createdAt].every(isNum)) return false;
   if (e.editedAt !== undefined && !isNum(e.editedAt)) return false;
-  if (e.source === 'timer') return e.kind === 'workout' && isStr(e.workoutId) && isNum(e.planned) && isNum(e.dur);
-  return e.source === 'manual' && Object.hasOwn(MANUAL_KINDS, e.kind)
-    && (e.dur === null || (isNum(e.dur) && e.dur >= 0))
-    && (e.workoutId === undefined || isStr(e.workoutId))
-    && (e.distance === undefined ? e.distUnit === undefined
-      : isNum(e.distance) && e.distance >= 0 && DIST_UNITS.includes(e.distUnit));
+  const optional = (v, ok) => v === undefined || ok(v);
+  const handDur = isNum(e.dur) ? e.dur >= 0 : e.dur === null; // by hand: may be "don't know"
+  switch (e.type) {
+    case 'timer':
+      return isStr(e.workoutId) && isStr(e.status) && isNum(e.planned) && isNum(e.dur) && Array.isArray(e.segs);
+    case 'workout':
+      return handDur && optional(e.workoutId, isStr) && Array.isArray(e.sets) && e.sets.every(validLogSet);
+    case 'run':
+      return handDur && (e.distance === undefined ? e.distUnit === undefined
+        : isNum(e.distance) && e.distance >= 0 && DIST_UNITS.includes(e.distUnit));
+    case 'surf':
+      return handDur;
+    default:
+      return false;
+  }
+}
+
+/** A hand-entered workout's set (LogSet): an amount in reps or time, maybe a weight. */
+function validLogSet(s) {
+  return !!s && s.type === 'work' && isStr(s.label)
+    && (s.reps === undefined ? isNum(s.took) && s.took > 0 : isCount(s.reps, MAX_REPS))
+    && (s.toFailure === undefined || (s.toFailure === true && s.reps !== undefined))
+    && (s.weight === undefined ? s.unit === undefined
+      : isCount(s.weight, MAX_WEIGHT) && UNITS.includes(s.unit));
 }
 
 /** Every id in a workout: its own, its items' and their steps'. */

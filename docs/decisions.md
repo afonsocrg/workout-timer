@@ -7,44 +7,55 @@ Format: **date — title**, then *Decision*, *Why*, and (if any) *Consequences*.
 
 ---
 
-## 2026-12-06 — Manual log entries, and editing the log
+## 2026-12-06 — Typed log entries: runs, surfs and workouts by hand; editing the log
 
-**Decision.** Log entries have a `source`: `timer` (a run, as before) or
-`manual` (entered by hand, + on the Log tab). Manual entries have a `kind`
-from one table in the code (`MANUAL_KINDS`): a **workout** (sets), a **run**
-(distance in km or mi, as entered) or a **surf**. Every manual entry has a
-"When" and an optional duration ("Don't know" stores `dur: null`).
-A manual workout can start from a plan, also from "Log without timer" on the
-preview: the plan is expanded like a run (one set per round), rests are
-dropped, and each set starts with the plan's name, amount and weight, except
-sets to failure, which start blank and must be filled in (or removed). Before
-saving, everything can be changed: names, amounts, weights, order, adding and
-removing sets. Any entry can be edited later. On timer entries only what was
-entered or assumed can change (name, set names, reps, weights); times were
-measured and stay as they are. Entries record `createdAt` and `editedAt`,
-shown muted on the entry screen. Leaving the editor with changes needs a
-second tap ("Discard?"). Schema version 2; import now upgrades older files
-with `MIGRATIONS` instead of refusing them.
+**Decision.** A log entry has a **`type`**, and each type has its own fields
+on top of the common ones (`id`, `type`, `name`, `startedAt`, `endedAt`,
+`createdAt`, `editedAt?`):
+
+- `'timer'`: a run of the timer, as before (`workoutId`, `status`, `planned`,
+  `dur`, `segs`).
+- `'workout'`: a workout entered by hand (`workoutId?`, `dur`, `sets`).
+- `'run'`: `dur`, `distance?` in km or mi, as entered.
+- `'surf'`: `dur`.
+
+Every type but `'timer'` is entered by hand, with the + on the Log tab (types
+listed in `MANUAL_TYPES`). Their `dur` is optional: "Don't know" stores
+`null`. A hand-entered workout can start from a plan, also with "Log without
+timer" on the preview: the plan is flattened like a run, rests are dropped,
+and each set starts with the plan's name, amount and weight, except sets to
+failure, which start without a count that must be entered before saving.
+Names, amounts, weights and order can all change, and sets can be added or
+removed. Any entry can be edited later: hand-entered ones entirely (but not
+their type), timer runs only in what was entered or assumed (name, set names,
+reps, weights), never in what was measured (times, rests, which segments).
+The entry screen shows "Created …" and "Last modified …", muted. Leaving the
+editor with changes needs a second tap ("Discard?"). Schema version 2.
 
 **Why.** The log and calendar show consistency, and runs, surfs and
-notepad-only gym sessions count too. Starting from a plan makes logging after
-the fact a matter of adjusting a few numbers. The user is trusted, so manual
-entries count like timer ones everywhere (stats, streak, the "last time" hint
-on sets to failure, and personal records when built). Blank sets to failure
-avoid inventing a count. Rests are left out because nobody writes them down.
-A timer entry is corrected rather than rewritten so that its measured detail
-stays true. A version bump (rather than optional fields, as before) because
-`dur` can now be `null` and `workoutId` / `planned` can be missing, which an
-older build would misread; with it, import had to learn migrations or every
-existing backup would stop importing.
+notepad-only gym sessions count too. One `type` field with a schema per type
+is the simplest model: a first version had `source` (timer / manual) plus
+`kind` (workout / run / surf), two fields for one question, with combinations
+that meant nothing (a timer run). A hand-entered workout keeps its sets in
+`sets`, not `segs`, because they are a different shape (no times, no rests);
+fields both share mean the same, so the "last time" hint reads either.
+`status` stays on timer runs only: it's room for cancelled runs, which
+doesn't apply to things entered by hand. Starting from a plan makes logging
+after the fact a matter of adjusting a few numbers; blank sets to failure
+avoid inventing a count. Timer runs are corrected rather than rewritten so
+their measured detail stays true. The user is trusted, so every type counts
+the same everywhere (stats, streak, the "last time" hint, records when
+built).
 
 **Consequences.**
+- Import upgrades older files through the chain of `MIGRATIONS` instead of
+  refusing them, so backups keep importing after a schema change.
 - The distance unit isn't a stored preference: a new run takes the unit of
   the latest entry that has one.
-- Runs and surfs have no records. The Log and calendar look the same for every
-  source; how they show manual and edited entries is to be reworked once there
-  are real examples.
-- Original values of an edited entry aren't kept.
+- Runs and surfs have no records. The Log and calendar look the same for
+  every type; how they show the types and edited entries is to be reworked
+  once there are real examples.
+- The original values of an edited entry aren't kept.
 - A build older than this one can't read version 2 data.
 
 ## 2026-12-06 — Streak on Home

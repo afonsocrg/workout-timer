@@ -29,12 +29,12 @@ Workout    { id, name, items: Item[] }
 Item       = Step | Intervals                  // top level of a workout
 Step       = Work | Rest
 
-Work       { id, type: 'work', name, dur, reps? }
+Work       { id, type: 'work', name, dur, reps?, toFailure? }
 Rest       { id, type: 'rest', dur }
 Intervals  { id, type: 'intervals', name, rounds, restBetween, steps: Step[] }
 
 LogEntry   { id, workoutId, name, status, startedAt, endedAt, planned, dur, segs: LogSeg[] }
-LogSeg     { type, label, stepId?, round?, planned, reps?, took, skipped?, startedAt, endedAt }
+LogSeg     { type, label, stepId?, round?, planned, reps?, toFailure?, took, skipped?, startedAt, endedAt }
 ```
 
 ### Workout
@@ -59,8 +59,9 @@ Used both as a top-level item and inside an Intervals block.
 | `name` | string           | Exercise name. May be empty: the run then shows the block's name, else "Work". |
 | `dur`  | number (sec)     | **Timed step:** its length. **Rep step:** the *expected* time, used only to estimate the workout length. |
 | `reps` | number, optional | If set (1–200), it's a rep step: the run shows the count and waits for **Done** instead of counting down. |
+| `toFailure` | `true`, optional | A rep step with no fixed count: as many reps as possible. Never set together with `reps`. On **Done**, the run asks how many reps were done before moving on. |
 
-A step is a **rep step** exactly when `type === 'work' && reps > 0`
+A step is a **rep step** exactly when `type === 'work' && (reps > 0 || toFailure)`
 (`isReps()` in `app.js`).
 
 ### Rest
@@ -116,7 +117,8 @@ One per segment that ran, in order (the flattened plan, see below).
 | `stepId`    | string, optional     | The Work/Rest it came from. Absent for rest between rounds and for merged rests. |
 | `round`     | number, optional     | 1-based round, for steps inside Intervals. |
 | `planned`   | number (ms)          | Planned length; for a rep step, the expected time. |
-| `reps`      | number, optional     | For rep steps. |
+| `reps`      | number, optional     | For rep steps: the planned count; for a set to failure, the count entered after it (absent if it was skipped). |
+| `toFailure` | `true`, optional     | The step was a set to failure. |
 | `took`      | number (ms)          | Time spent on it, without pauses. |
 | `skipped`   | `true`, optional     | Ended early with **Skip** (Done on a rep step doesn't count as skipping). |
 | `startedAt` | number (ms)          | Wall-clock start. |
@@ -125,7 +127,7 @@ One per segment that ran, in order (the flattened plan, see below).
 ## From plan to run
 
 When a workout starts, `buildSegments()` flattens it into a list of segments
-`{ type: 'prep' | 'work' | 'rest', label, dur, stepId?, round?, reps? }`:
+`{ type: 'prep' | 'work' | 'rest', label, dur, stepId?, round?, reps?, toFailure? }`:
 
 1. A `prep` segment ("Get ready", `PREP_SEC`) comes first.
 2. Each Step becomes one segment; timed steps with `dur: 0` are skipped (rep
@@ -173,6 +175,12 @@ A rep step is a work step with `reps` added:
 ```
 
 Runs as: Get ready → Plank 0:30 → Rest 0:20 → Push-ups ×15 (until Done).
+
+A set to failure has `toFailure` instead of `reps`:
+
+```js
+{ ...work('Pull-ups', 45), toFailure: true }   // as many as possible, ~45s
+```
 
 ### Tabata: 8 × (20s on / 10s off)
 
@@ -310,7 +318,7 @@ Workouts and the log can be exported to, and imported from, JSON files:
 ## Not stored
 
 - Which Intervals blocks are collapsed in the editor (view state only).
-- A step's name and reps while it's flipped to Rest (in memory only).
+- A step's name and reps (or `toFailure`) while it's flipped to Rest (in memory only).
 - The flattened run segments and timer state.
 
 ## Open questions

@@ -7,6 +7,31 @@ Format: **date — title**, then *Decision*, *Why*, and (if any) *Consequences*.
 
 ---
 
+## 2026-12-06 — Sets to failure
+
+**Decision.** A Work step can be a set to failure: `toFailure: true` instead of
+`reps`. It's the first value of the reps wheel ("Failure", above 1). During a
+run it shows "To failure" and waits for **Done**, like a rep step; Done ends the
+set and opens the wheel sheet asking how many reps were done. The next segment
+starts only once that's answered (Done, or tapping outside the sheet, keeps the
+wheel's value; there's no way to leave it blank). The wheel starts at what was
+done in the same step earlier in the run, else last time it was logged, else 10.
+The log segment gets `toFailure: true` and the entered count in `reps`.
+
+**Why.** A separate flag rather than a sentinel in `reps` (`0`, `'max'`) keeps
+`reps` a plain count everywhere, and old data stays valid with no migration, as
+when `reps` was added. Reusing `reps` in the log for the entered count means a
+log segment's `reps` is always "how many were done" (Skip aside). Asking before
+the next segment starts (rather than at the end of the workout) catches the
+number while it's fresh, and the rest after it isn't eaten by typing.
+
+**Consequences.**
+- No schema bump: version 1 data may now contain `toFailure`. A build older
+  than this one treats such a step as timed, by its expected `dur`.
+- Skipping a set to failure asks nothing, and logs no `reps`.
+- Time spent answering counts toward neither segment (it shows only as a
+  wall-clock gap between them).
+
 ## 2026-11-21 — Import / export as versioned JSON files
 
 **Decision.** A workout, or the whole log, can be exported to a JSON file

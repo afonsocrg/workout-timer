@@ -7,9 +7,10 @@
 //           (every run starts with a fixed PREP_SEC "Get ready"; it's not part of the plan)
 // Item      = Step | Intervals
 // Step      = Work | Rest
-// Work      { id, type: 'work', name, dur, reps? }
-//             with reps it's done when the user taps Done; its dur is then only
-//             the expected time, used to estimate the workout length
+// Work      { id, type: 'work', name, dur, reps?, toFailure? }
+//             with reps (or toFailure: as many reps as possible, no fixed count)
+//             it's done when the user taps Done; its dur is then only the
+//             expected time, used to estimate the workout length
 // Rest      { id, type: 'rest', dur }
 // Intervals { id, type: 'intervals', name, rounds, restBetween, steps: Step[] }
 //             repeats its steps for N rounds, resting restBetween sec between them
@@ -27,9 +28,11 @@ const intervals = (name, rounds, restBetween, steps) =>
   ({ id: uid(), type: 'intervals', name, rounds, restBetween, steps });
 
 const isStep = (it) => it.type === 'work' || it.type === 'rest';
-/** A rep-based work step. */
-const isReps = (s) => s.type === 'work' && s.reps > 0;
+/** A rep-based work step (or run segment): a fixed count, or to failure. */
+const isReps = (s) => s.type === 'work' && (s.reps > 0 || s.toFailure === true);
 const repsText = (n) => `${n} rep${n === 1 ? '' : 's'}`;
+/** "15 reps", or "to failure". */
+const repsAmount = (s) => (s.toFailure ? 'to failure' : repsText(s.reps));
 
 /** Names that say nothing beyond what the background colour already shows. */
 const isGenericName = (n) => !n || /^(work|rest|block \d+|interval \d+)$/i.test(n.trim());
@@ -38,6 +41,7 @@ const DEFAULT_EXERCISE = 'Push-ups';
 const PREP_SEC = 5;
 const DEFAULT_REPS = 10;
 const MAX_REPS = 200;
+const FAILURE = 'failure'; // first value of the reps wheel: no fixed count
 
 function seedWorkouts() {
   return [
@@ -195,12 +199,13 @@ function labelOf(kind, ...names) {
 function stepSegs(s, parentName) {
   if (!(s.dur > 0) && !isReps(s)) return [];
   const seg = { type: s.type, label: s.type === 'rest' ? 'Rest' : labelOf('work', s.name, parentName), dur: s.dur, stepId: s.id };
-  if (isReps(s)) seg.reps = s.reps;
+  if (s.toFailure) seg.toFailure = true;
+  else if (isReps(s)) seg.reps = s.reps;
   return [seg];
 }
 
-/** How a step's amount reads in summaries: "15 reps" or "0:30". */
-const amountText = (s) => (isReps(s) ? repsText(s.reps) : fmt(s.dur));
+/** How a step's amount reads in summaries: "15 reps", "to failure" or "0:30". */
+const amountText = (s) => (isReps(s) ? repsAmount(s) : fmt(s.dur));
 
 /** Flatten one item into timed segments. */
 function itemSegs(it) {
@@ -249,7 +254,8 @@ function describeWorkout(w) {
     if (it.type === 'work') tokens.push(isGenericName(it.name) ? amountText(it) : it.name.trim());
     else if (it.type === 'intervals') {
       const works = it.steps.filter((s) => s.type === 'work');
-      tokens.push(works.length === 1 ? `${it.rounds}×${amountText(works[0])}` : `${it.rounds}× ${it.name.trim() || 'intervals'}`);
+      const amount = works.length === 1 && amountText(works[0]);
+      tokens.push(amount ? `${it.rounds}×${works[0].toFailure ? ' ' : ''}${amount}` : `${it.rounds}× ${it.name.trim() || 'intervals'}`);
     }
   }
   // Collapse runs of identical single steps: 0:30 · 0:30 · 0:30 → 3×0:30
@@ -401,6 +407,7 @@ const timer = {
   pausedLeft: 0,    // ms left in segment when paused
   lastBeepSec: null,
   interval: null,
+  asking: false,    // a set to failure is over and the reps sheet is open
 };
 
 function startWorkout(w) {
@@ -420,6 +427,7 @@ function startWorkout(w) {
     segEnd: performance.now() + segs[0].dur * 1000,
     pausedAt: 0,
     lastBeepSec: null,
+    asking: false,
   });
 
   // Confirm the start with a long beep, unless the first segment is so short
@@ -478,7 +486,7 @@ function tick() {
 
   // Advance through any segments that have elapsed (handles throttled tabs too).
   // A rep segment never elapses: it waits for the user to tap Done.
-  while (!timer.segs[timer.idx].reps && now >= timer.segEnd) {
+  while (!isReps(timer.segs[timer.idx]) && now >= timer.segEnd) {
     endSegment(timer.segEnd);
     if (timer.idx >= timer.segs.length - 1) return finishWorkout();
     enterNextSegment(timer.segEnd);
@@ -489,7 +497,7 @@ function tick() {
   const leftMs = timer.segEnd - now;
   const secLeft = Math.ceil(leftMs / 1000);
   const seg = timer.segs[timer.idx];
-  if (!seg.reps && secLeft >= 1 && secLeft <= 3 && secLeft < seg.dur && secLeft !== timer.lastBeepSec) {
+  if (!isReps(seg) && secLeft >= 1 && secLeft <= 3 && secLeft < seg.dur && secLeft !== timer.lastBeepSec) {
     timer.lastBeepSec = secLeft;
     countdownBeep();
   }
@@ -516,30 +524,82 @@ function togglePause() {
 
 /** Move on to the next segment: Skip, or (done) Done on a rep segment. */
 function skipSegment({ done = false } = {}) {
-  if (!timer.running) return;
+  if (!timer.running || timer.asking) return;
   const now = performance.now();
   const seg = timer.segs[timer.idx];
-  endSegment(timer.paused ? timer.pausedAt : now, now, !(done && seg.reps));
+  endSegment(timer.paused ? timer.pausedAt : now, now, !(done && isReps(seg)));
+  advance(now);
+}
+
+/** Start the segment after the current (already ended) one, or finish. */
+function advance(now) {
   if (timer.idx >= timer.segs.length - 1) return finishWorkout();
   enterNextSegment(now);
   const next = timer.segs[timer.idx];
   // Reps have no clock to hold, so landing on one while paused resumes
-  if (timer.paused && next.reps) { timer.paused = false; unlockAudio(); requestWakeLock(); }
+  if (timer.paused && isReps(next)) { timer.paused = false; unlockAudio(); requestWakeLock(); }
   timer.pausedAt = now;
   if (timer.paused) timer.pausedLeft = next.dur * 1000;
   else { timer.segEnd = now + next.dur * 1000; goBeep(); }
   renderRun();
 }
 
+/**
+ * Done on a set to failure: the set ends now, then a wheel asks how many reps
+ * it was. The next segment starts only once that's answered (Done, or a tap
+ * outside the sheet, keeps the wheel's value).
+ */
+function finishFailureSet() {
+  const now = performance.now();
+  const seg = timer.segs[timer.idx];
+  endSegment(now);
+  timer.asking = true;
+  let reps = lastRepsDone(seg);
+  openPicker({
+    title: 'How many reps?',
+    columns: [{ values: range(1, MAX_REPS), index: clamp(reps, 1, MAX_REPS) - 1, unit: 'reps', group: seg.label }],
+    onChange: ([n]) => { reps = n; },
+    onClose: () => {
+      seg.repsDone = reps;
+      timer.asking = false;
+      if (timer.running) advance(performance.now());
+    },
+  });
+}
+
+/**
+ * Where the reps wheel starts after a set to failure: what was done in the
+ * same step earlier in this run (a previous round), else last time it was
+ * logged, else DEFAULT_REPS.
+ */
+function lastRepsDone(seg) {
+  if (seg.stepId) {
+    for (let i = timer.idx - 1; i >= 0; i--) {
+      const s = timer.segs[i];
+      if (s.stepId === seg.stepId && s.repsDone) return s.repsDone;
+    }
+    for (let i = store.log.length - 1; i >= 0; i--) {
+      const s = store.log[i].segs?.findLast?.((x) => x.stepId === seg.stepId && x.toFailure && x.reps > 0);
+      if (s) return s.reps;
+    }
+  }
+  return DEFAULT_REPS;
+}
+
 /** The big middle button: Done on a rep segment, Pause / Resume otherwise. */
 function mainAction() {
-  if (timer.segs[timer.idx]?.reps && !timer.paused) skipSegment({ done: true });
-  else togglePause();
+  if (timer.asking) return;
+  const seg = timer.segs[timer.idx];
+  if (seg && isReps(seg) && !timer.paused) {
+    if (seg.toFailure) finishFailureSet();
+    else skipSegment({ done: true });
+  } else togglePause();
 }
 
 function stopTimer() {
   resetStopButton();
   timer.running = false;
+  timer.asking = false;
   clearInterval(timer.interval);
   releaseWakeLock();
 }
@@ -585,7 +645,8 @@ function finishWorkout() {
 /**
  * What actually happened in a run, independent of later edits to the workout.
  * "Get ready" is left out. All times are in ms. Per segment: planned = planned
- * length (or the estimate, for reps); took = time spent, without pauses;
+ * length (or the estimate, for reps); reps = the count planned, or for a set
+ * to failure (toFailure) the count entered after it; took = time spent, without pauses;
  * startedAt / endedAt = wall clock, so endedAt - startedAt - took = time paused.
  */
 function logEntry(w, segs) {
@@ -606,6 +667,7 @@ function logEntry(w, segs) {
       ...(s.round && { round: s.round }),
       planned: s.dur * 1000,
       ...(s.reps && { reps: s.reps }),
+      ...(s.toFailure && { toFailure: true, ...(s.repsDone && { reps: s.repsDone }) }),
       took: s.took,
       ...(s.skipped && { skipped: true }),
       startedAt: s.startedAt,
@@ -629,23 +691,25 @@ function renderRun(leftMs) {
   run.classList.toggle('paused', timer.paused);
 
   $('run-label').textContent = timer.paused ? 'Paused' : seg.label;
-  if (seg.reps) $('run-time').replaceChildren(String(seg.reps), el('span', 'run-unit', seg.reps === 1 ? 'rep' : 'reps'));
+  $('run-time').classList.toggle('word', !!seg.toFailure);
+  if (seg.toFailure) $('run-time').replaceChildren('To failure');
+  else if (seg.reps) $('run-time').replaceChildren(String(seg.reps), el('span', 'run-unit', seg.reps === 1 ? 'rep' : 'reps'));
   else $('run-time').textContent = fmt(Math.ceil(leftMs / 1000));
   $('run-round').style.visibility = timer.segs.workTotal < 2 ? 'hidden' : ''; // keep its space so "left" stays put
   $('run-round-num').textContent = seg.workNo;
   $('run-round-total').textContent = timer.segs.workTotal;
   // Reps have no clock, so no bar; it's only hidden (not removed) so nothing below moves
-  $('run-progress').parentElement.style.visibility = seg.reps ? 'hidden' : '';
-  if (!seg.reps) $('run-progress').style.width = `${(1 - leftMs / (seg.dur * 1000)) * 100}%`;
+  $('run-progress').parentElement.style.visibility = isReps(seg) ? 'hidden' : '';
+  if (!isReps(seg)) $('run-progress').style.width = `${(1 - leftMs / (seg.dur * 1000)) * 100}%`;
 
   const next = timer.segs[timer.idx + 1];
-  $('run-next').textContent = next ? `Next: ${next.label} ${next.reps ? repsText(next.reps) : fmt(next.dur)}` : 'Last interval!';
+  $('run-next').textContent = next ? `Next: ${next.label} ${amountText(next)}` : 'Last interval!';
 
   const remainingSec = Math.ceil(leftMs / 1000) + totalOf(timer.segs.slice(timer.idx + 1));
   $('run-total').textContent = fmt(remainingSec);
   const endsAt = new Date(Date.now() + remainingSec * 1000);
   $('run-eta').textContent = `Ends at ${endsAt.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`;
-  const done = !!seg.reps && !timer.paused;
+  const done = isReps(seg) && !timer.paused;
   $('pause').textContent = done ? 'Done' : timer.paused ? 'Resume' : 'Pause';
   $('pause').classList.toggle('done', done);
 }
@@ -662,11 +726,11 @@ function itemHeight() {
 
 /**
  * One scrolling wheel column.
- * col = { values: any[], index: number, format?: v => string, unit?: string }
+ * col = { values: any[], index: number, format?: v => string, unit?: string, wide?: boolean }
  * onSettle(index) is called when the wheel comes to rest on a new value.
  */
 function createWheel(col, onSettle) {
-  const wrap = el('div', 'wheel');
+  const wrap = el('div', col.wide ? 'wheel wide' : 'wheel');
   const scroller = el('div', 'wheel-scroll');
   const h = itemHeight();
   const items = col.values.map((v, i) => {
@@ -726,14 +790,15 @@ function createWheel(col, onSettle) {
  *   { text, onClick() => view }, where a view is { columns, onChange, footer? }
  * modes (optional): a segmented switch above the wheels,
  *   { options: { key: label }, current: key, onSelect(key) => view }
+ * onClose (optional): called once the sheet is closed, after the last onChange
  */
-function openPicker({ title, anchor, columns, onChange, footer, modes }) {
+function openPicker({ title, anchor, columns, onChange, footer, modes, onClose }) {
   closePicker();
   $('sheet-title').textContent = title;
   anchor?.classList.add('active');
   $('sheet').classList.remove('hidden');
   $('sheet').setAttribute('aria-hidden', 'false');
-  sheet = { anchor, wheels: [], modes };
+  sheet = { anchor, wheels: [], modes, onClose };
 
   const seg = $('sheet-modes');
   seg.classList.toggle('hidden', !modes);
@@ -806,7 +871,9 @@ function closePicker() {
   sheet.anchor?.classList.remove('active');
   $('sheet').classList.add('hidden');
   $('sheet').setAttribute('aria-hidden', 'true');
+  const { onClose } = sheet;
   sheet = null;
+  onClose?.();
 }
 
 $('sheet-done').addEventListener('click', closePicker);
@@ -859,7 +926,9 @@ function bindDuration(btn, title, get, set, maxSec = 3600, { render = (v) => { b
 function bindStepAmount(btn, s) {
   const render = () => {
     btn.classList.toggle('reps', isReps(s));
-    if (isReps(s)) btn.replaceChildren(String(s.reps), el('span', 'pill-unit', s.reps === 1 ? 'rep' : 'reps'));
+    btn.classList.toggle('failure', !!s.toFailure);
+    if (s.toFailure) btn.textContent = 'Failure';
+    else if (isReps(s)) btn.replaceChildren(String(s.reps), el('span', 'pill-unit', s.reps === 1 ? 'rep' : 'reps'));
     else btn.textContent = fmt(s.dur);
   };
   render();
@@ -875,13 +944,23 @@ function bindStepAmount(btn, s) {
   const estimate = () => ({
     columns: durColumns('Takes about'),
     onChange: ([m, sec]) => { setDur(m, sec); commit(); },
-    footer: { text: `‹ Back to ${repsText(s.reps)}`, onClick: modes.reps },
+    footer: { text: `‹ Back to ${repsAmount(s)}`, onClick: modes.reps },
   });
   const modes = {
     time: () => ({ columns: durColumns(), onChange: ([m, sec]) => { setDur(m, sec); commit(); } }),
+    // "Failure" first: as many reps as possible, counted after the set
     reps: () => ({
-      columns: [{ values: range(1, MAX_REPS), index: clamp(s.reps, 1, MAX_REPS) - 1, unit: 'reps' }],
-      onChange: ([n]) => { s.reps = n; commit(); },
+      columns: [{
+        values: [FAILURE, ...range(1, MAX_REPS)],
+        index: s.toFailure ? 0 : clamp(s.reps, 1, MAX_REPS),
+        format: (v) => (v === FAILURE ? 'Failure' : String(v)),
+        group: 'Reps',
+        wide: true,
+      }],
+      onChange: ([n]) => {
+        if (n === FAILURE) { s.toFailure = true; delete s.reps; } else { s.reps = n; delete s.toFailure; }
+        commit();
+      },
       footer: { text: `Takes about ${fmt(s.dur)} ›`, onClick: estimate },
     }),
   };
@@ -899,6 +978,7 @@ function bindStepAmount(btn, s) {
         onSelect: (key) => {
           if (key === 'reps') s.reps = DEFAULT_REPS;
           else delete s.reps;
+          delete s.toFailure;
           commit();
           return modes[key]();
         },
@@ -1213,7 +1293,7 @@ function openPreview(w, { back = openWorkouts } = {}) {
     row.append(
       el('span', 'preview-at', `${estimated ? '~' : ''}${fmt(at)}`),
       text,
-      el('span', 'preview-amount', isReps(s) ? repsText(s.reps) : fmt(s.dur)),
+      el('span', 'preview-amount', amountText(s)),
     );
     list.appendChild(row);
     at += s.dur;
@@ -1522,7 +1602,9 @@ const isCount = (v, max) => Number.isInteger(v) && v >= 1 && v <= max;
 function validStep(s) {
   if (!s || !isStr(s.id) || !isNum(s.dur) || s.dur < 0) return false;
   if (s.type === 'rest') return true;
-  return s.type === 'work' && isStr(s.name) && (s.reps === undefined || isCount(s.reps, MAX_REPS));
+  return s.type === 'work' && isStr(s.name)
+    && (s.reps === undefined || isCount(s.reps, MAX_REPS))
+    && (s.toFailure === undefined || (s.toFailure === true && s.reps === undefined));
 }
 
 function validWorkout(w) {
@@ -1689,16 +1771,18 @@ const flippedAway = new Map();
 /** Turn a Work step into a Rest or back, in place (keeps its id and position). */
 function flipStep(s) {
   if (s.type === 'work') {
-    flippedAway.set(s.id, { name: s.name, reps: s.reps });
+    flippedAway.set(s.id, { name: s.name, reps: s.reps, toFailure: s.toFailure });
     s.type = 'rest';
     delete s.name;
     delete s.reps;
+    delete s.toFailure;
   } else {
-    const { name = '', reps } = flippedAway.get(s.id) || {};
+    const { name = '', reps, toFailure } = flippedAway.get(s.id) || {};
     flippedAway.delete(s.id);
     s.type = 'work';
     s.name = name;
     if (reps) s.reps = reps;
+    if (toFailure) s.toFailure = true;
   }
 }
 

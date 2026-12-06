@@ -491,6 +491,7 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
 .step .pill.dur, .head-meta { color: var(--muted); font-weight: 400; }
 .step .pill.dur.reps { padding-left: 0; white-space: nowrap; }
 .pill-unit { font-size: 13px; margin-left: 3px; }
+.step .pill.dur.failure { font-size: 15px; }
 
 /* Column 5: delete (two taps: the icon turns into a red "Delete") */
 .icon-btn.trash { width: var(--col-del); display: grid; place-items: center; color: var(--faint); }
@@ -666,6 +667,7 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
   transform-origin: center center;
   backface-visibility: hidden;
 }
+.wheel.wide .wheel-scroll { width: 120px; }
 .wheel-unit { position: absolute; left: 100%; color: var(--muted); font-size: 15px; margin-left: -6px; pointer-events: none; }
 
 /* Time / Reps switch */
@@ -784,6 +786,7 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
 .btn.ctrl.big { min-width: 140px; background: rgba(0,0,0,0.35); }
 .btn.ctrl.armed { background: var(--danger); color: #fff; }
 .btn.ctrl.done { background: #fff; color: #15803d; }
+.run-time.word { font-size: clamp(56px, 16vw, 150px); letter-spacing: -0.01em; }
 .run-unit { font-size: 0.25em; font-weight: 700; letter-spacing: 0.02em; margin-left: 0.15em; opacity: 0.8; }
 
 /* Phone in landscape: height is the scarce dimension, so the sizes above
@@ -812,6 +815,7 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
   .run-total { font-size: clamp(20px, 8dvh, 44px); }
   .run-label { font-size: clamp(20px, 8dvh, 48px); }
   .run-time { font-size: clamp(64px, 40dvh, 220px); margin: 0 0 10px; }
+  .run-time.word { font-size: clamp(44px, 20dvh, 130px); }
   .progress { width: min(50vw, 480px); }
   .run-next { margin-top: 8px; font-size: 15px; }
   .btn.ctrl { padding-block: 10px; }

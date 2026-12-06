@@ -21,30 +21,6 @@ terms of effort, and keep it with that run in the log.
 - Data model: a new optional field on log entries — needs a schema version
   bump and a migration (see [data model](data-model.md)).
 
-## Weight on work steps
-
-**Idea.** An optional **weight** on a Work step, next to its amount (time,
-reps, or to failure): e.g. Bench press · 10 reps · 60 kg. It's set in the
-editor and shown in the workout preview (and on the run screen). Bodyweight
-is also an option.
-
-**Why.** For lifting, the weight is half of what defines a set; without it a
-plan (and the log) can't say what was actually done.
-
-**Open questions.**
-- Units: kg only, kg/lb as an app setting, or per step?
-- How "bodyweight" is stored: no weight at all, a `bodyweight: true` flag, or
-  bodyweight plus extra weight (weighted pull-ups, +10 kg)? Assisted (−20 kg)?
-- Picker: a wheel like the others? Range and step (0.5 / 1 / 2.5 kg)?
-- In Intervals, one weight for every round, or per round (pyramids, drop
-  sets)? Can it be changed during a run, and is the change kept in the log
-  only or also in the plan?
-- The log records the weight per segment (what was actually lifted), so
-  history survives edits to the plan.
-- Data model: a new optional field on Work steps and log segments. Like
-  `reps` and `toFailure`, probably no schema bump; record it in the
-  [decision log](decisions.md).
-
 ## Show the last set to failure while running it
 
 **Idea.** On a set to failure, the run screen shows how it went last time:
@@ -62,7 +38,8 @@ e.g. "Last time: 12 reps · 60 kg · 3 Dec".
 - Where on the run screen, so it fits in portrait and landscape without
   moving the big text (e.g. replacing or next to "Next: …")?
 - Should the reps prompt after the set say whether it beat last time?
-- Depends on: weight (above), to show the weight it was done with.
+- Show the weight it was done with (weighted work)? Is "last time" only
+  at the same weight?
 
 ## Personal records: 🔥 on the calendar and the log
 
@@ -84,4 +61,71 @@ icon on that day, and the Log shows one before that workout.
 - Ties: a record only when strictly beaten?
 - The log entry screen could say which record was beaten ("Pull-ups: 14 reps,
   best was 12"). The done screen too, right after the run.
-- Depends on: weight (above), for weight-based records.
+- With weighted work: records per weight, or heaviest weight for N reps?
+
+## Assisted work
+
+**Idea.** A third kind of work step, next to Work and Weighted work: the
+weight is how much a machine or band helps (e.g. assisted pull-ups, −20 kg).
+
+**Why.** Assisted exercises progress by needing less help, which neither
+plain nor weighted work can record.
+
+**Open questions.**
+- Stored as its own field (`assist`, in `unit`) or as a negative `weight`?
+- Bands don't have a number: allow a label (light / medium / heavy) instead?
+- How records and "last time" treat it: less assistance is better.
+
+## Manual log entries
+
+**Idea.** Add an entry to the log by hand, for a workout done without the
+timer (e.g. a run): it shows in the Log and on the Home calendar like any
+other.
+
+**Why.** The log and calendar are meant to show consistency over time; a
+workout that wasn't timed in the app still counts.
+
+**Open questions.**
+- What's entered: name, date and start time, duration? Anything else
+  (distance, a note, effort — see "Post-workout effort feedback")?
+- Pick one of the saved workouts ("I did Push day, didn't time it"), or a
+  free name ("Run")? Both? Free names could be suggested from earlier
+  manual entries.
+- For a saved workout, log it as planned (its steps, with planned times and
+  reps), or just name + duration?
+- Where to add it: a + on the Log tab, tapping a day on the calendar, or both?
+  Can a manual entry be edited later?
+- Data model: entries have `workoutId`, `planned`, `segs`. A manual entry
+  probably has `status: 'manual'` (or a `manual: true` flag), no `workoutId`
+  (or an optional one), and empty `segs`; `startedAt` / `endedAt` / `dur`
+  from what's entered. Check what code assumes `workoutId` or non-empty
+  `segs` (the log entry screen already copes with no segs).
+- Should manual entries count towards personal records? Probably not, or only
+  for what was entered.
+
+## Adjust a workout in the preview, just for this run
+
+**Idea.** On the preview screen, right before starting, tap a step's reps,
+time or weight to change it with the usual wheels. The change applies to the
+run about to start; the log records what was actually done.
+
+**Why.** Small ad hoc changes (a heavier weight today, fewer reps because
+you're tired) without opening the editor and changing the saved workout.
+
+**Open questions.**
+- Saved to the workout or not? Options: never (one run only); ask after the
+  run ("Keep these changes?"); or a "Save to workout" toggle on the preview.
+- Granularity: the preview lists every round separately (Dips, round 1/2/3).
+  Does a change apply to that one round, or to the step in every round? Per
+  round would allow pyramids for one run, though the plan itself can't hold
+  them (see the decision log, "Weighted work").
+- What can change: reps, time, weight. Also skipping a step, or adding a
+  round? (Keep it to amounts and weights at first?)
+- How it looks: the right-hand amounts become tappable (a hint that they're
+  editable, e.g. a subtle pill), changed values marked so it's clear the run
+  differs from the saved plan, and a way to reset.
+- Implementation: edit a copy of the workout (`structuredClone`) and start
+  the run from it, so the saved workout is untouched; `workoutId` and step
+  ids stay the same so the log still links back. Per-round changes would
+  instead edit the flattened segments.
+- Leaving the preview drops the changes? Or keep them until the run starts?

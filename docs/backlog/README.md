@@ -13,3 +13,5 @@ decision in the [decision log](../decisions.md).
 | [Assisted work](assisted-work.md) | A work kind where the weight is help (−20 kg), next to Work and Weighted work. | Personal records |
 | [Manual log entries](manual-log-entries.md) | Log a workout done without the timer, e.g. a run. | Effort feedback, personal records |
 | [Adjust in the preview](adjust-in-preview.md) | Change reps, time or weight just for the run about to start. | |
+| [Go back a step](go-back.md) | Undo an accidental Skip or Done during a run. | |
+| [Block name on the run screen](block-name-on-run.md) | Show the Intervals block's name, smaller, above the step's name while running. | Revisits "One label per interval" (decision log) |

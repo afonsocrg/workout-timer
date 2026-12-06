@@ -4,7 +4,7 @@ A small, installable interval timer for workouts. Plain HTML, CSS and JavaScript
 
 ## Features
 
-- **Home**: an activity calendar (days with a completed workout are green) and a row of your workouts — tap one to start
+- **Home**: an activity calendar (days with a completed workout are green) and a row of your workouts — tap one to preview it (with a Start button), or tap its ▶ to start right away
 - **Workouts** tab: create, edit, reorder, duplicate (⋯ menu) and delete workouts
 - **Log** tab: every completed workout, grouped by day
 - **Import / export** a workout (⋯ menu, and the import button on Workouts) or the whole log (⋯ on Log) as a JSON file; imported log entries are merged in

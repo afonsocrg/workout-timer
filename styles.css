@@ -242,7 +242,7 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
 }
 .cal-day.today.done::after { background: #052e12; }
 
-/* ---------- Home: row of workouts (tap to start) ---------- */
+/* ---------- Home: row of workouts (tap to preview, ▶ to start now) ---------- */
 .quick-row {
   display: flex;
   gap: 10px;
@@ -272,18 +272,34 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
 }
 .wo-card:active { transform: scale(0.97); background: var(--surface-hi); }
 .wo-card:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
-.wo-title { font-size: 16px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; padding-right: 22px; }
+.wo-title { font-size: 16px; font-weight: 700; line-height: 1.25; overflow-wrap: anywhere; }
 .wo-total { font-size: 28px; font-weight: 800; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; margin-top: auto; }
-.wo-meta { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.wo-start-hint {
+.wo-meta { font-size: 13px; color: var(--muted); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; padding-right: 36px; }
+.wo-start {
   position: absolute;
-  top: 16px; right: 14px;
-  width: 14px; height: 14px;
-  fill: var(--accent);
-  stroke: var(--accent);
+  right: 10px; bottom: 10px;
+  width: 34px; height: 34px;
+  border: 0;
+  border-radius: 50%;
+  padding: 0;
+  display: grid;
+  place-items: center;
+  background: var(--accent);
+  cursor: pointer;
+  transition: transform 0.12s;
+}
+.wo-start svg {
+  width: 13px; height: 13px;
+  margin-left: 2px; /* the triangle's visual centre sits left of its box */
+  fill: #fff;
+  stroke: #fff;
   stroke-width: 1.5;
   stroke-linejoin: round;
 }
+.wo-start:active { transform: scale(0.9); }
+.wo-start:focus-visible { outline: 2px solid var(--text); outline-offset: 2px; }
+/* Pressing ▶ shouldn't also shrink the card */
+.wo-card:has(.wo-start:active) { transform: none; background: var(--surface); }
 
 /* ---------- Lists (Workouts tab) ---------- */
 /* Rows: handle · name + summary · time · ⋯ · delete (same columns as the editor) */

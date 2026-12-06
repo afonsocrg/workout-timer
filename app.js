@@ -1057,7 +1057,7 @@ $('cal-next').addEventListener('click', () => {
   renderCalendar();
 });
 
-// ----- Home: calendar + row of workouts (tap to start) -----
+// ----- Home: calendar + row of workouts (tap to preview, ▶ to start now) -----
 
 function openHome() {
   editing = null;
@@ -1070,8 +1070,12 @@ function openHome() {
     if (!hasWork(buildSegments(w))) continue;
     const card = fillCard(clone('card-tpl'), w);
     card.classList.add('quick');
-    card.setAttribute('aria-label', `Start ${w.name || 'workout'}`);
-    onActivate(card, () => startWorkout(w));
+    card.setAttribute('aria-label', `Preview ${w.name || 'workout'}`);
+    onActivate(card, () => openPreview(w, { back: openHome }));
+    const start = card.querySelector('.wo-start');
+    start.setAttribute('aria-label', `Start ${w.name || 'workout'} now`);
+    start.addEventListener('click', (e) => { e.stopPropagation(); startWorkout(w); });
+    start.addEventListener('keydown', (e) => e.stopPropagation()); // keep Enter/Space from also opening the preview
     row.appendChild(card);
   }
   if (!row.children.length) {
@@ -1171,13 +1175,16 @@ function duplicateWorkout(w) {
 // ----- Preview: the workout rolled out as the run will go -----
 
 let previewing = null;
+let previewBack = openWorkouts; // where the back button goes: the screen that opened the preview
 
 /**
  * List every segment the run will go through (without "Get ready"), with the
  * time it starts at. After a reps step, times are estimates, so they get a "~".
  */
-function openPreview(w) {
+function openPreview(w, { back = openWorkouts } = {}) {
   previewing = w;
+  previewBack = back;
+  $('preview-back').setAttribute('aria-label', back === openHome ? 'Back to home' : 'Back to workouts');
   const segs = buildSegments(w).filter((s) => s.type !== 'prep');
   // Which intervals block a step belongs to, to say "Round 2 of 3 · Circuit"
   const blockOf = new Map();
@@ -1217,7 +1224,7 @@ function openPreview(w) {
   show('preview');
 }
 
-$('preview-back').addEventListener('click', openWorkouts);
+$('preview-back').addEventListener('click', () => previewBack());
 $('preview-start').addEventListener('click', () => previewing && startWorkout(previewing));
 
 // ----- Small popover menu (e.g. the ⋯ on a workout row) -----

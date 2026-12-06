@@ -778,11 +778,13 @@ function itemHeight() {
 
 /**
  * One scrolling wheel column.
- * col = { values: any[], index: number, format?: v => string, unit?: string, wide?: boolean }
+ * col = { values: any[], index: number, format?: v => string, unit?: string, wide?: boolean, label?: string }
+ * unit: a word to the right of the wheel; label: a word above it (time
+ * pickers: "hours", "min", "sec"), which leaves room for wider wheels.
  * onSettle(index) is called when the wheel comes to rest on a new value.
  */
 function createWheel(col, onSettle) {
-  const wrap = el('div', col.wide ? 'wheel wide' : 'wheel');
+  const wrap = el('div', `wheel${col.wide ? ' wide' : ''}${col.label ? ' labelled' : ''}`);
   const scroller = el('div', 'wheel-scroll');
   const h = itemHeight();
   const items = col.values.map((v, i) => {
@@ -837,7 +839,8 @@ function createWheel(col, onSettle) {
 /**
  * Open the picker sheet.
  * columns: wheel column specs (see createWheel, plus an optional `group` label
- * shown above a run of columns); onChange(values[]) fires live.
+ * shown above a run of columns); onChange(values[]) fires live. A view may
+ * also have a `title`, replacing the sheet's while it's shown.
  * footer (optional): a quiet link under the wheels that swaps in another view,
  *   { text, onClick() => view }, where a view is { columns, onChange, footer? }
  * modes (optional): a segmented switch above the wheels,
@@ -876,8 +879,10 @@ function openPicker({ title, anchor, columns, onChange, footer, modes, onClose }
 }
 
 /** Fill the (visible) sheet with a view's wheels and footer, replacing what's there. */
-function setWheels({ columns, onChange, footer }) {
+function setWheels({ columns, onChange, footer, title }) {
+  if (title) $('sheet-title').textContent = title;
   const row = $('wheels-row');
+  row.classList.toggle('labelled', columns.some((c) => c.label)); // time wheels: closer together
   row.replaceChildren();
   const current = columns.map((c) => c.index);
   sheet.wheels = columns.map((col, ci) => {
@@ -890,20 +895,23 @@ function setWheels({ columns, onChange, footer }) {
   });
   sheet.wheels.forEach((w) => w.init());
 
-  // Group labels, each centred over its run of wheels. The row stays (empty)
-  // when switching modes, so the sheet doesn't jump in height.
+  // Labels above the wheels: each column's own ("min"), or one centred over
+  // a group of columns ("Weight"). The row stays (empty) when switching
+  // modes, so the sheet doesn't jump in height.
   const labels = $('wheel-labels');
   labels.replaceChildren();
   const groups = [...new Set(columns.map((c) => c.group).filter(Boolean))];
-  labels.classList.toggle('hidden', !groups.length && !sheet.modes);
+  const own = columns.some((c) => c.label);
+  labels.classList.toggle('hidden', !groups.length && !own && !sheet.modes);
   const base = labels.getBoundingClientRect().left;
-  for (const g of groups) {
-    const els = sheet.wheels.filter((_, i) => columns[i].group === g).map((w) => w.el.getBoundingClientRect());
-    const label = el('span', 'wheel-label', g);
-    label.style.left = `${els[0].left - base}px`;
-    label.style.width = `${els[els.length - 1].right - els[0].left}px`;
+  const place = (text, rects) => {
+    const label = el('span', 'wheel-label', text);
+    label.style.left = `${rects[0].left - base}px`;
+    label.style.width = `${rects[rects.length - 1].right - rects[0].left}px`;
     labels.appendChild(label);
-  }
+  };
+  for (const g of groups) place(g, sheet.wheels.filter((_, i) => columns[i].group === g).map((w) => w.el.getBoundingClientRect()));
+  columns.forEach((c, i) => c.label && place(c.label, [sheet.wheels[i].el.getBoundingClientRect()]));
 
   // With a mode switch the footer keeps its space even when empty, so
   // switching modes doesn't make the sheet jump in height
@@ -941,7 +949,7 @@ const secColumn = (dur, extra = {}) => ({
   values: range(0, 60 / SEC_STEP - 1).map((i) => i * SEC_STEP),
   index: Math.floor((dur % 60) / SEC_STEP),
   format: pad2,
-  unit: 'sec',
+  label: 'sec',
   ...extra,
 });
 
@@ -957,7 +965,7 @@ function bindDuration(btn, title, get, set, maxSec = 3600, { render = (v) => { b
       title,
       anchor: btn,
       columns: [
-        { values: range(0, Math.floor(maxSec / 60)), index: Math.floor(v / 60), unit: 'min' },
+        { values: range(0, Math.floor(maxSec / 60)), index: Math.floor(v / 60), label: 'min' },
         secColumn(v),
       ],
       onChange: ([m, s]) => {
@@ -989,23 +997,25 @@ function bindStepAmount(btn, s) {
   };
   render();
 
-  const durColumns = (group) => [
-    { values: range(0, 60), index: Math.floor(s.dur / 60), unit: 'min', group },
-    secColumn(s.dur, { group }),
+  const durColumns = () => [
+    { values: range(0, 60), index: Math.floor(s.dur / 60), label: 'min' },
+    secColumn(s.dur),
   ];
   const setDur = (m, sec) => { s.dur = clamp(m * 60 + sec, 0, 3600); };
   const commit = () => { render(); edited(); };
   // Reps lead; the time they take only feeds the workout's estimated length,
   // so it sits behind a quiet link under the reps wheel
   const estimate = () => ({
-    columns: durColumns('Takes about'),
+    title: `${labelOf('work', s.name)}: takes about`,
+    columns: durColumns(),
     onChange: ([m, sec]) => { setDur(m, sec); commit(); },
     footer: { text: `‹ Back to ${repsAmount(s)}`, onClick: modes.reps },
   });
   const modes = {
-    time: () => ({ columns: durColumns(), onChange: ([m, sec]) => { setDur(m, sec); commit(); } }),
+    time: () => ({ title: labelOf('work', s.name), columns: durColumns(), onChange: ([m, sec]) => { setDur(m, sec); commit(); } }),
     // "Failure" first: as many reps as possible, counted after the set
     reps: () => ({
+      title: labelOf('work', s.name),
       columns: [{
         values: [FAILURE, ...range(1, MAX_REPS)],
         index: s.toFailure ? 0 : clamp(s.reps, 1, MAX_REPS),
@@ -1995,7 +2005,7 @@ function renderSetRow(r) {
       }),
       time: () => ({
         columns: [
-          { values: range(0, 60), index: Math.min(60, Math.floor(r.secs / 60)), unit: 'min' },
+          { values: range(0, 60), index: Math.min(60, Math.floor(r.secs / 60)), label: 'min' },
           secColumn(r.secs),
         ],
         onChange: ([m, sec]) => { r.secs = clamp(m * 60 + sec, 0, 3600); paintAmount(); },
@@ -2045,9 +2055,9 @@ $('logedit-dur').addEventListener('click', () => {
     title: 'Duration',
     anchor: btn,
     columns: [
-      { values: range(0, 23), index: Math.min(23, Math.floor(sec / 3600)), unit: 'h' },
-      { values: range(0, 59), index: Math.floor((sec % 3600) / 60), unit: 'min' },
-      { values: range(0, 59), index: sec % 60, format: pad2, unit: 'sec' },
+      { values: range(0, 23), index: Math.min(23, Math.floor(sec / 3600)), label: 'hours' },
+      { values: range(0, 59), index: Math.floor((sec % 3600) / 60), label: 'min' },
+      { values: range(0, 59), index: sec % 60, format: pad2, label: 'sec' },
     ],
     onChange: ([h, m, s]) => {
       draft.dur = (h * 3600 + m * 60 + s) * 1000;

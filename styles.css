@@ -779,6 +779,11 @@ input.field-input.dist:focus { box-shadow: 0 0 0 1px var(--accent); border-radiu
 }
 .wheel.wide .wheel-scroll { width: 120px; }
 .wheel-unit { position: absolute; left: 100%; color: var(--muted); font-size: 15px; margin-left: -6px; pointer-events: none; }
+/* Time wheels have their unit above ("min", "sec"), not beside them: no room
+   needed between them for it, so they're wider, with bigger digits */
+.wheels-row.labelled { gap: 16px; }
+.wheel.labelled .wheel-scroll { width: 96px; }
+.wheel.labelled .wheel-item { font-size: 28px; font-weight: 500; }
 
 /* Time / Reps switch */
 .seg { display: flex; gap: 2px; padding: 3px; margin: 4px 0 10px; background: var(--bg); border-radius: 10px; }
@@ -807,7 +812,7 @@ input.field-input.dist:focus { box-shadow: 0 0 0 1px var(--accent); border-radiu
 }
 .sheet-footer:active { color: var(--text); }
 
-/* Labels over groups of wheels ("Takes about") */
+/* Labels above the wheels: one per time wheel ("min"), or over a group ("Weight") */
 .wheel-labels { position: relative; height: 18px; margin-bottom: 2px; }
 .wheel-label {
   position: absolute;

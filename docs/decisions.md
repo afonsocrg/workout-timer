@@ -7,6 +7,26 @@ Format: **date — title**, then *Decision*, *Why*, and (if any) *Consequences*.
 
 ---
 
+## 2026-12-07 — Step icons: play for Work, dumbbell for Weighted work
+
+**Decision.** Work's icon is an outline play triangle (▷), Weighted work's is
+the dumbbell (a bar with plates, Work's icon until now), and Rest keeps the
+pause (II). Same icons in the step rows, the Add cards and the Intervals "Add
+step" buttons.
+
+**Why.** Both old icons read as weights, and plain work (bodyweight, timed)
+shouldn't look like it involves one. Pictures of "exercise" all said
+something narrower: a runner says running, a bolt says nothing, a heartbeat
+says monitoring, a stopwatch says timed, a flexed arm was too detailed at
+18px. Play pairs with Rest's pause: the clock is going, or it's paused. The
+dumbbell is then the only picture, for the one kind where equipment matters.
+
+**Consequences.** The start button on Home is also a triangle, but a solid
+orange one in a dark circle; the step icon is a green outline in a square
+chip. Revisit if they get confused.
+
+---
+
 ## 2026-12-06 — Typed log entries: runs, surfs and workouts by hand; editing the log
 
 **Decision.** A log entry has a **`type`**, and each type has its own fields

@@ -14,4 +14,3 @@ decision in the [decision log](../decisions.md).
 | [Adjust in the preview](adjust-in-preview.md) | Change reps, time or weight just for the run about to start. | |
 | [Go back a step](go-back.md) | Undo an accidental Skip or Done during a run. | |
 | [Block name on the run screen](block-name-on-run.md) | Show the Intervals block's name, smaller, above the step's name while running. | Revisits "One label per interval" (decision log) |
-| [Work and weighted work icons](work-icons.md) | Weighted work takes Work's dumbbell icon; Work gets a new one that doesn't look like a weight. | |

@@ -7,6 +7,17 @@ Format: **date — title**, then *Decision*, *Why*, and (if any) *Consequences*.
 
 ---
 
+## 2026-12-08 — Log: one flat list, dated rows; delete from the entry
+
+**Decision.** The Log tab is a single list, newest first, no day headings. Each
+row shows the date ("5 Dec", with the year underneath for other years), the
+name and the duration; no clock time. Deleting moved off the row to a Delete
+button at the bottom of the entry's view (two taps, as everywhere else).
+
+**Why.** There's usually one workout a day, so a heading per day doubled the
+rows for nothing. A trash icon on every row was easy to hit by mistake and
+crowded the list; deleting is rare and fits next to the entry's details.
+
 ## 2026-12-07 — Step icons: play for Work, dumbbell for Weighted work
 
 **Decision.** Work's icon is an outline play triangle (▷), Weighted work's is

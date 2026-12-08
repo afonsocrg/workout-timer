@@ -1605,7 +1605,7 @@ function bindDragHandle(handle, item, onMove, { collapse = false } = {}) {
   });
 }
 
-// ----- Log tab: every completed workout, grouped by day -----
+// ----- Log tab: every completed workout, newest first, one row each -----
 
 function openLog(focusDay) {
   editing = null;
@@ -1615,51 +1615,22 @@ function openLog(focusDay) {
 
   const list = $('log-list');
   list.replaceChildren();
-  const byDay = logByDay();
-  const keys = [...byDay.keys()].sort().reverse(); // newest day first
-  const todayKey = dayKey(now);
-  const yesterdayKey = dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - 1));
+  if (!store.log.length) list.appendChild(el('div', 'empty-state', 'Finish a workout and it will show up here, or tap + to add one by hand.'));
 
-  if (!keys.length) list.appendChild(el('div', 'empty-state', 'Finish a workout and it will show up here, or tap + to add one by hand.'));
-
-  for (const k of keys) {
-    const [y, m, d] = k.split('-').map(Number);
-    const group = el('section', 'log-day');
-    group.id = `day-${k}`;
-    const title = k === todayKey ? 'Today'
-      : k === yesterdayKey ? 'Yesterday'
-      : new Date(y, m - 1, d).toLocaleDateString([], {
-        weekday: 'long', day: 'numeric', month: 'long', ...(y !== now.getFullYear() && { year: 'numeric' }),
-      });
-    group.appendChild(el('div', 'log-day-title', title));
-
-    for (const e of byDay.get(k).sort((a, b) => a.endedAt - b.endedAt)) {
-      const row = el('div', 'log-entry');
-      const open = el('button', 'log-open');
-      open.type = 'button';
-      open.append(
-        el('span', 'log-time', clockTime(e.endedAt)),
-        el('span', 'log-name', e.name),
-        el('span', 'log-dur', durText(e.dur)),
-        el('span', 'chev', '›'),
-      );
-      open.addEventListener('click', () => { entryScroll = window.scrollY; openEntry(e); });
-      row.appendChild(open);
-      const del = el('button', 'icon-btn trash');
-      del.type = 'button';
-      del.setAttribute('aria-label', 'Remove from history');
-      del.innerHTML = TRASH_SVG;
-      armToConfirm(del, () => {
-        store.log = store.log.filter((x) => x.id !== e.id);
-        saveLog();
-        const y0 = window.scrollY;
-        openLog();
-        window.scrollTo(0, y0);
-      }, 'Remove?');
-      row.appendChild(del);
-      group.appendChild(row);
-    }
-    list.appendChild(group);
+  const seen = new Set(); // days that already have a row with their id (the calendar jumps to it)
+  for (const e of [...store.log].sort((a, b) => b.endedAt - a.endedAt)) {
+    const k = dayKey(new Date(e.endedAt));
+    const open = el('button', 'log-entry');
+    open.type = 'button';
+    if (!seen.has(k)) { seen.add(k); open.id = `day-${k}`; }
+    open.append(
+      shortDate(e.endedAt),
+      el('span', 'log-name', e.name),
+      el('span', 'log-dur', durText(e.dur)),
+      el('span', 'chev', '›'),
+    );
+    open.addEventListener('click', () => { entryScroll = window.scrollY; openEntry(e); });
+    list.appendChild(open);
   }
 
   show('log');
@@ -1674,6 +1645,13 @@ function openLog(focusDay) {
   }
 }
 
+/** "5 Dec": a log row's date. Other years add the year on a line under it. */
+const shortDate = (ms) => {
+  const d = new Date(ms);
+  const span = el('span', 'log-date', `${d.getDate()} ${d.toLocaleDateString('en', { month: 'short' })}`);
+  if (d.getFullYear() !== new Date().getFullYear()) span.appendChild(el('small', '', String(d.getFullYear())));
+  return span;
+};
 const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 /** A log duration (ms), or "–" when it isn't known (a manual entry's dur: null). */
 const durText = (ms) => (ms === null || ms === undefined ? '–' : fmt(ms / 1000));
@@ -1775,6 +1753,14 @@ $('entry-back').addEventListener('click', () => {
   window.scrollTo(0, entryScroll);
 });
 $('entry-edit').addEventListener('click', () => viewing && openDraft({ entry: viewing, back: () => openEntry(viewing) }));
+armToConfirm($('entry-delete'), () => {
+  if (!viewing) return;
+  store.log = store.log.filter((x) => x.id !== viewing.id);
+  saveLog();
+  viewing = null;
+  openLog();
+  window.scrollTo(0, entryScroll);
+}, 'Tap again to delete');
 
 // ----- Adding and editing log entries -----
 //

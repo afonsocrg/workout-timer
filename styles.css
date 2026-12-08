@@ -404,28 +404,29 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
 
 /* ---------- Log tab ---------- */
 .log-stats { color: var(--muted); font-size: 14px; margin-top: 4px; }
-.log-day { margin-bottom: 24px; scroll-margin-top: calc(env(safe-area-inset-top) + 16px); border-radius: 10px; transition: background-color 0.4s; }
-.log-day.flash { background: rgba(34, 197, 94, 0.12); }
-.log-day-title { font-size: 13px; font-weight: 600; color: var(--muted); padding: 0 0 6px; border-bottom: 1px solid var(--line); }
-.log-entry { display: flex; align-items: center; gap: 12px; min-height: 48px; border-bottom: 1px solid var(--line); font-size: 16px; }
-.log-open {
-  flex: 1;
-  min-width: 0;
+.log-entry {
   display: flex;
   align-items: center;
   gap: 12px;
+  width: 100%;
   min-height: 48px;
   padding: 0;
   border: none;
+  border-bottom: 1px solid var(--line);
   background: none;
   color: inherit;
   font: inherit;
+  font-size: 16px;
   text-align: left;
   cursor: pointer;
+  scroll-margin-top: calc(env(safe-area-inset-top) + 16px);
+  transition: background-color 0.4s;
 }
-.log-open:active { opacity: 0.6; }
-.log-open .chev { color: var(--faint); font-size: 20px; line-height: 1; margin-left: -4px; }
-.log-time { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; font-size: 14px; min-width: 44px; }
+.log-entry:active { opacity: 0.6; }
+.log-entry.flash { background: rgba(34, 197, 94, 0.12); }
+.log-entry .chev { color: var(--faint); font-size: 20px; line-height: 1; margin-left: -4px; }
+.log-date { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; font-size: 14px; min-width: 48px; white-space: nowrap; }
+.log-date small { display: block; font-size: 12px; color: var(--faint); }
 .log-name { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log-dur { color: var(--muted); font-variant-numeric: tabular-nums; }
 
@@ -439,6 +440,9 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
 .preview-row.is-skipped .preview-label, .preview-row.is-skipped .preview-amount { opacity: 0.5; }
 /* Created / last modified: small and quiet, under everything else */
 .entry-meta { color: var(--muted); font-size: 13px; margin: 0; }
+/* Delete the entry: two taps, the second within 3 s (armToConfirm) */
+.delete-btn { margin-top: 28px; max-width: 480px; background: var(--surface); color: var(--danger); }
+.delete-btn.armed { background: var(--danger); color: #fff; }
 .header-text { flex: none; padding: 8px 4px; }
 
 /* Two buttons in the preview's bar: Log without timer, then Start */

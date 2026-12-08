@@ -9,9 +9,9 @@ Format: **date — title**, then *Decision*, *Why*, and (if any) *Consequences*.
 
 ## 2026-12-08 — Log: one flat list, dated rows; delete from the entry
 
-**Decision.** The Log tab is a single list, newest first, no day headings. Each
-row shows the date ("5 Dec", with the year underneath for other years), the
-name and the duration; no clock time. Deleting moved off the row to a Delete
+**Decision.** The Log tab is one list, newest first, with a heading per year
+(the current one too) and no day headings. Each row shows the date ("5 Dec"),
+the name and the duration; no clock time. Deleting moved off the row to a Delete
 button at the bottom of the entry's view (two taps, as everywhere else).
 
 **Why.** There's usually one workout a day, so a heading per day doubled the

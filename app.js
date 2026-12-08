@@ -1605,7 +1605,7 @@ function bindDragHandle(handle, item, onMove, { collapse = false } = {}) {
   });
 }
 
-// ----- Log tab: every completed workout, newest first, one row each -----
+// ----- Log tab: every completed workout, newest first, one row each, under its year -----
 
 function openLog(focusDay) {
   editing = null;
@@ -1618,8 +1618,14 @@ function openLog(focusDay) {
   if (!store.log.length) list.appendChild(el('div', 'empty-state', 'Finish a workout and it will show up here, or tap + to add one by hand.'));
 
   const seen = new Set(); // days that already have a row with their id (the calendar jumps to it)
+  let year = null; // a heading starts each year's rows
   for (const e of [...store.log].sort((a, b) => b.endedAt - a.endedAt)) {
-    const k = dayKey(new Date(e.endedAt));
+    const d = new Date(e.endedAt);
+    if (d.getFullYear() !== year) {
+      year = d.getFullYear();
+      list.appendChild(el('h2', 'log-year', String(year)));
+    }
+    const k = dayKey(d);
     const open = el('button', 'log-entry');
     open.type = 'button';
     if (!seen.has(k)) { seen.add(k); open.id = `day-${k}`; }
@@ -1645,12 +1651,10 @@ function openLog(focusDay) {
   }
 }
 
-/** "5 Dec": a log row's date. Other years add the year on a line under it. */
+/** "5 Dec": a log row's date (the year is in the heading above it). */
 const shortDate = (ms) => {
   const d = new Date(ms);
-  const span = el('span', 'log-date', `${d.getDate()} ${d.toLocaleDateString('en', { month: 'short' })}`);
-  if (d.getFullYear() !== new Date().getFullYear()) span.appendChild(el('small', '', String(d.getFullYear())));
-  return span;
+  return el('span', 'log-date', `${d.getDate()} ${d.toLocaleDateString('en', { month: 'short' })}`);
 };
 const clockTime = (ms) => new Date(ms).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 /** A log duration (ms), or "–" when it isn't known (a manual entry's dur: null). */

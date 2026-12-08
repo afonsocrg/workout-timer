@@ -426,7 +426,8 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
 .log-entry.flash { background: rgba(34, 197, 94, 0.12); }
 .log-entry .chev { color: var(--faint); font-size: 20px; line-height: 1; margin-left: -4px; }
 .log-date { color: var(--muted); font-variant-numeric: tabular-nums; flex: none; font-size: 14px; min-width: 48px; white-space: nowrap; }
-.log-date small { display: block; font-size: 12px; color: var(--faint); }
+.log-year { margin: 0; padding: 20px 0 6px; font-size: 13px; font-weight: 600; color: var(--muted); border-bottom: 1px solid var(--line); }
+.log-year:first-child { padding-top: 4px; }
 .log-name { flex: 1; min-width: 0; font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .log-dur { color: var(--muted); font-variant-numeric: tabular-nums; }
 

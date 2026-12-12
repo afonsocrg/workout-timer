@@ -15,10 +15,14 @@ The stats are computed from the log (nothing new is stored):
 
 A 2×2 grid:
 
-- Top left, **Streak** in large type, with the streak allowing **1 day off**
-  under it. Both come from one function, `streakAllowing(k)`: days in a row
-  back from today with up to `k` missed days. Higher `k` and "all time" were
-  left out as noise; "all time" is the same as days since the first workout.
+- Top left, the **streak**, laid out like the other three: a flame (a
+  bit smaller than a ring, centred) where their ring is, then "6 day streak", the streak allowing **1 day off**
+  ("15 with 1 day off") and the days since the first workout ("431 since
+  start"), so the day counts sit together in a block as tall as a ring. The
+  number gets smaller from 100 days on, to fit the column. The two streaks
+  come from one function, `streakAllowing(k)`: days in a row back from today
+  with up to `k` missed days. Higher `k` and "all time" were left out as
+  noise; "all time" is the same as days since the first workout.
 - **Last 7 days**, **Last 30 days** and **Since \<first workout's date\>**
   (year shown if not this year), all alike: a ring with the % of days with a
   workout, then workouts and time logged. Since the first workout is the same

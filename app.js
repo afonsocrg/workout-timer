@@ -1324,6 +1324,7 @@ function logStats() {
   };
   return {
     ...log,
+    elapsed, // calendar days since the first workout's, today included
     streak: streakAllowing(0, log),
     streakOff: streakAllowing(1, log),
     w7: window(7),
@@ -1357,8 +1358,11 @@ function renderStats() {
   if (!S.first) return;
 
   $('stats-streak').textContent = S.streak;
-  $('stats-streak-unit').textContent = S.streak === 1 ? 'day' : 'days';
-  $('stats-streak-off').textContent = `${countText(S.streakOff, 'day')} with 1 day off`;
+  $('stats-streak').dataset.digits = String(S.streak).length; // long streaks get a smaller number, to fit the column
+  $('stats-streak-unit').textContent = 'day streak';
+  $('stats-streak-off').textContent = `${S.streakOff} with 1 day off`;
+  $('stats-streak-since').textContent = `${S.elapsed} since start`;
+  document.querySelector('.stats-streak-box').setAttribute('aria-label', `${countText(S.streak, 'day')} streak, ${countText(S.streakOff, 'day')} with 1 day off, ${countText(S.elapsed, 'day')} since the first workout`);
 
   const sameYear = S.first.getFullYear() === new Date().getFullYear();
   const since = `Since ${S.first.toLocaleDateString([], { day: 'numeric', month: 'short', ...(!sameYear && { year: 'numeric' }) })}`;

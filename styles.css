@@ -211,11 +211,14 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
 .eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
 .stats-muted { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 12px; align-items: center; margin-bottom: 28px; }
-.stats-streak { display: flex; align-items: center; gap: 5px; }
-.stats-streak svg { width: 30px; height: 30px; fill: var(--accent); flex: none; }
-.stats-streak b { font-size: 48px; font-weight: 900; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
-.stats-streak span { align-self: flex-end; margin-bottom: 6px; font-size: 16px; font-weight: 600; color: var(--soft); }
-#stats-streak-off { margin-top: 4px; }
+.stats-streak-box { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* The flame smaller than a ring, centred in a narrower slot to leave the text room */
+.stats-streak-box svg { flex: none; width: 44px; height: 38px; fill: var(--accent); }
+.stats-streak { font-size: 14px; font-weight: 600; color: var(--soft); white-space: nowrap; line-height: 1.1; }
+.stats-streak b { font-size: 26px; font-weight: 900; letter-spacing: -0.02em; color: var(--text); font-variant-numeric: tabular-nums; }
+.stats-streak b[data-digits="3"] { font-size: 22px; }
+.stats-streak b[data-digits="4"] { font-size: 17px; }
+
 .stats-window { display: flex; align-items: center; gap: 10px; min-width: 0; }
 .stats-window-text { min-width: 0; }
 .stats-window-title { font-size: 13px; font-weight: 600; } /* "Since 8 Oct 2025" wraps on a narrow phone */

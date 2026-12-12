@@ -24,9 +24,13 @@
     <section id="stats" class="stats hidden">
       <!-- 2×2: streak · last 7 days / last 30 days · since the first workout -->
       <div class="stats-streak-box">
-        <div class="eyebrow">Streak</div>
-        <div class="stats-streak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.6 3.2 2.6 4.9 4.2 6.9 1.3 1.6 2.3 3.3 2.3 5.6a6.5 6.5 0 0 1-13 0c0-2.6 1.3-4.6 3-6.1-.1 1.7.4 3 1.6 3.9-.4-3.9.6-7.6 1.9-10.3z"/></svg><b id="stats-streak"></b><span id="stats-streak-unit"></span></div>
-        <div id="stats-streak-off" class="stats-muted"></div>
+        <!-- Cropped to the flame, centred in its slot -->
+        <svg viewBox="5 2 14 20" aria-hidden="true"><path d="M12 2.5c.6 3.2 2.6 4.9 4.2 6.9 1.3 1.6 2.3 3.3 2.3 5.6a6.5 6.5 0 0 1-13 0c0-2.6 1.3-4.6 3-6.1-.1 1.7.4 3 1.6 3.9-.4-3.9.6-7.6 1.9-10.3z"/></svg>
+        <div class="stats-window-text">
+          <div class="stats-streak"><b id="stats-streak"></b> <span id="stats-streak-unit"></span></div>
+          <div id="stats-streak-off" class="stats-muted"></div>
+          <div id="stats-streak-since" class="stats-muted"></div>
+        </div>
       </div>
       <div id="stats-w7" class="stats-window"></div>
       <div id="stats-w30" class="stats-window"></div>

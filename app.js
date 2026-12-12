@@ -1227,18 +1227,10 @@ function onActivate(card, fn) {
   card.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); fn(); } });
 }
 
-// ----- Activity calendar (home) -----
+// ----- Log by day: streaks and stats (Home, Log) -----
 
 const dayKey = (d) => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
 const plural = (n) => `${n} workout${n === 1 ? '' : 's'}`;
-const cal = { year: 0, month: 0 };
-
-function resetCalendar() {
-  const now = new Date();
-  cal.year = now.getFullYear();
-  cal.month = now.getMonth();
-}
-
 /** Number of completed workouts since Monday 00:00 of the current week. */
 function workoutsThisWeek() {
   const now = new Date();
@@ -1253,95 +1245,190 @@ function workoutsInMonth(year, month) {
   }).length;
 }
 
+/** Midnight `n` days before `d`'s day. */
+const daysBefore = (d, n) => new Date(d.getFullYear(), d.getMonth(), d.getDate() - n);
+const DAY_MS = 864e5;
+
 /**
- * Days in a row with at least one workout, up to today. A day without one
- * yet doesn't break it: the streak only ends when yesterday had none.
+ * The log by day: dayKey → { n: workouts, ms: known time }, plus `first`,
+ * the midnight of the first workout's day (null with an empty log).
  */
-function currentStreak() {
-  const days = new Set(store.log.map((e) => dayKey(new Date(e.endedAt))));
-  const now = new Date();
-  const from = days.has(dayKey(now)) ? 0 : 1; // count from today, else from yesterday
-  let n = 0;
-  while (days.has(dayKey(new Date(now.getFullYear(), now.getMonth(), now.getDate() - from - n)))) n++;
-  return n;
-}
-
-function renderStreak() {
-  const n = currentStreak();
-  $('streak').classList.toggle('hidden', n === 0);
-  $('streak-days').textContent = n;
-  $('streak').setAttribute('aria-label', `${n}-day streak`);
-}
-
-function logByDay() {
-  const map = new Map();
+function logDays() {
+  const days = new Map();
+  let first = null;
   for (const e of store.log) {
-    const k = dayKey(new Date(e.endedAt));
-    if (!map.has(k)) map.set(k, []);
-    map.get(k).push(e);
+    const at = new Date(e.endedAt);
+    const k = dayKey(at);
+    const d = days.get(k) || { n: 0, ms: 0 };
+    d.n++;
+    d.ms += e.dur > 0 ? e.dur : 0;
+    days.set(k, d);
+    const mid = daysBefore(at, 0);
+    if (!first || mid < first) first = mid;
   }
-  return map;
+  return { days, first };
 }
 
-function renderCalendar() {
-  const byDay = logByDay();
+/**
+ * Days in a row with a workout, up to today, allowing `k` days without one
+ * (0: the plain streak; 1: "with 1 day off"). The span runs from the oldest
+ * workout day it reaches to today. No workout yet today doesn't count as a
+ * missed day: until there is one the streak counts from yesterday.
+ */
+function streakAllowing(k, { days, first } = logDays()) {
+  if (!first) return 0;
   const now = new Date();
-  const todayKey = dayKey(now);
-  const first = new Date(cal.year, cal.month, 1);
-  const daysInMonth = new Date(cal.year, cal.month + 1, 0).getDate();
-  const leading = (first.getDay() + 6) % 7; // weeks start on Monday
-  const isCurrentMonth = cal.year === now.getFullYear() && cal.month === now.getMonth();
-  const monthCount = workoutsInMonth(cal.year, cal.month);
-
-  $('cal-month').textContent = first.toLocaleDateString([], { month: 'long', year: 'numeric' });
-  $('cal-stats').textContent = isCurrentMonth
-    ? `${workoutsThisWeek()} this week · ${monthCount} this month`
-    : plural(monthCount);
-  $('cal-next').disabled = isCurrentMonth;
-
-  const days = $('cal-days');
-  days.replaceChildren();
-  for (let i = 0; i < leading; i++) days.appendChild(el('span', 'cal-day empty'));
-
-  for (let d = 1; d <= daysInMonth; d++) {
-    const date = new Date(cal.year, cal.month, d);
-    const k = dayKey(date);
-    const entries = byDay.get(k);
-    const btn = el('button', 'cal-day', String(d));
-    btn.type = 'button';
-    if (k === todayKey) btn.classList.add('today');
-    if (date > now) btn.classList.add('future');
-    if (entries) {
-      btn.classList.add('done');
-      btn.setAttribute('aria-label', `${date.toLocaleDateString([], { day: 'numeric', month: 'long' })}, ${plural(entries.length)}`);
-      btn.addEventListener('click', () => openLog(k)); // jump to that day in the log
-    } else {
-      btn.tabIndex = -1;
-    }
-    days.appendChild(btn);
+  const from = days.has(dayKey(now)) ? 0 : 1;
+  let misses = 0, last = -1;
+  for (let i = from; daysBefore(now, i) >= first; i++) {
+    if (days.has(dayKey(daysBefore(now, i)))) last = i;
+    else if (++misses > k) break;
   }
-  // Always render 6 weeks so the calendar height never changes between months
-  for (let i = leading + daysInMonth; i < 42; i++) days.appendChild(el('span', 'cal-day empty'));
+  return last < 0 ? 0 : last - from + 1;
 }
 
-$('cal-prev').addEventListener('click', () => {
-  cal.month--;
-  if (cal.month < 0) { cal.month = 11; cal.year--; }
-  renderCalendar();
-});
-$('cal-next').addEventListener('click', () => {
-  cal.month++;
-  if (cal.month > 11) { cal.month = 0; cal.year++; }
-  renderCalendar();
+// ----- Home: stats -----
+
+/** Minutes as "45m", "6h 7m", "19h" (whole hours from 100h on). */
+function hoursText(ms) {
+  const min = Math.round(ms / 60000);
+  if (min < 60) return `${min}m`;
+  const h = Math.floor(min / 60), m = min % 60;
+  return h >= 100 || !m ? `${h}h` : `${h}h ${m}m`;
+}
+const countText = (n, word) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/**
+ * Stats over the days in the log. A window ("last 7 days") ends today if
+ * today has a workout, else yesterday, so a morning before training doesn't
+ * lower the score; it never reaches back past the first workout, so 20 days
+ * in, 20 of 20 is 100%.
+ */
+function logStats() {
+  const log = logDays();
+  const { days, first } = log;
+  const now = new Date();
+  const from = days.has(dayKey(now)) ? 0 : 1;
+  const elapsed = first ? Math.round((daysBefore(now, 0) - first) / DAY_MS) + 1 : 0; // calendar days, today included
+  const window = (n) => {
+    const len = Math.max(1, Math.min(n, elapsed - from));
+    let active = 0, workouts = 0, ms = 0;
+    for (let i = from; i < from + len; i++) {
+      const d = days.get(dayKey(daysBefore(now, i)));
+      if (!d) continue;
+      active++;
+      workouts += d.n;
+      ms += d.ms;
+    }
+    return { len, active, workouts, ms, score: Math.round((100 * active) / len) };
+  };
+  return {
+    ...log,
+    streak: streakAllowing(0, log),
+    streakOff: streakAllowing(1, log),
+    w7: window(7),
+    w30: window(30),
+    life: window(Infinity),
+  };
+}
+
+/** A progress ring, `pct` of the way round, with `inner` (HTML) in the middle. */
+function ringSvg(pct, inner) {
+  const size = 56, stroke = 6, r = (size - stroke) / 2, c = 2 * Math.PI * r;
+  const wrap = el('div', 'ring');
+  wrap.innerHTML = `<svg viewBox="0 0 ${size} ${size}" aria-hidden="true">
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="ring-track" stroke-width="${stroke}"/>
+    <circle cx="${size / 2}" cy="${size / 2}" r="${r}" class="ring-fill" stroke-width="${stroke}" stroke-dasharray="${(c * pct) / 100} ${c}"/></svg>
+    <b>${inner}</b>`;
+  return wrap;
+}
+
+/** Time logged on a day → heatmap shade 1–4 (a day with no known time: 2). */
+function activityLevel(d) {
+  if (!d.ms) return 2;
+  const min = d.ms / 60000;
+  return min < 30 ? 1 : min < 45 ? 2 : min < 65 ? 3 : 4;
+}
+
+function renderStats() {
+  const S = logStats();
+  $('stats').classList.toggle('hidden', !S.first);
+  $('activity-section').classList.toggle('hidden', !S.first);
+  if (!S.first) return;
+
+  $('stats-streak').textContent = S.streak;
+  $('stats-streak-unit').textContent = S.streak === 1 ? 'day' : 'days';
+  $('stats-streak-off').textContent = `${countText(S.streakOff, 'day')} with 1 day off`;
+
+  const sameYear = S.first.getFullYear() === new Date().getFullYear();
+  const since = `Since ${S.first.toLocaleDateString([], { day: 'numeric', month: 'short', ...(!sameYear && { year: 'numeric' }) })}`;
+  // The windows and "since the first workout" read the same: a ring for the
+  // % of days with a workout, then workouts and time
+  for (const [id, title, w] of [['stats-w7', 'Last 7 days', S.w7], ['stats-w30', 'Last 30 days', S.w30], ['stats-life', since, S.life]]) {
+    const box = $(id);
+    const text = el('div', 'stats-window-text');
+    const count = el('div', 'stats-window-count');
+    count.append(el('b', '', String(w.workouts)), ` ${w.workouts === 1 ? 'workout' : 'workouts'}`);
+    text.append(el('div', 'stats-window-title', title), count, el('div', 'stats-muted', hoursText(w.ms)));
+    box.replaceChildren(ringSvg(w.score, `${w.score}<small>%</small>`), text);
+    box.setAttribute('aria-label', `${title}: ${countText(w.workouts, 'workout')}, ${hoursText(w.ms)}, a workout on ${w.score}% of ${countText(w.len, 'day')}`);
+  }
+
+  $('activity-count').textContent = `${S.life.active} of ${countText(S.life.len, 'day')}`;
+  renderActivity(S);
+}
+
+/**
+ * The activity heatmap: a column per week, Monday on top, oldest on the
+ * left. At least a year of columns, so it fills the width from day one;
+ * days before the first workout are drawn faintly.
+ */
+function renderActivity({ days, first }) {
+  const now = new Date();
+  const monday = daysBefore(now, (now.getDay() + 6) % 7);
+  const firstMonday = daysBefore(first, (first.getDay() + 6) % 7);
+  const weeks = Math.max(53, Math.round((monday - firstMonday) / (7 * DAY_MS)) + 1);
+  const grid = $('activity-grid');
+  const cells = [];
+  let prevMonth = null;
+  for (let w = 0; w < weeks; w++) {
+    const start = daysBefore(monday, (weeks - 1 - w) * 7);
+    // Month names over the week a month starts in (not in the last two
+    // columns, where they'd be cut off)
+    const month = start.getMonth();
+    const label = el('span', 'activity-month', w > 0 && w < weeks - 2 && month !== prevMonth ? start.toLocaleDateString([], { month: 'short' }) : '');
+    prevMonth = month;
+    cells.push(label);
+    for (let d = 0; d < 7; d++) {
+      const day = new Date(start.getFullYear(), start.getMonth(), start.getDate() + d);
+      const k = dayKey(day);
+      const cell = el('i');
+      if (day > now) cell.className = 'future';
+      else if (day < first) cell.className = 'before';
+      else if (days.has(k)) {
+        const info = days.get(k);
+        cell.className = `l${activityLevel(info)}`;
+        cell.dataset.day = k;
+        cell.title = `${day.toLocaleDateString([], { day: 'numeric', month: 'short' })}: ${plural(info.n)}${info.ms ? `, ${hoursText(info.ms)}` : ''}`;
+      }
+      if (k === dayKey(now)) cell.classList.add('today');
+      cells.push(cell);
+    }
+  }
+  grid.replaceChildren(...cells);
+}
+
+// A day with a workout opens it in the log
+$('activity-grid').addEventListener('click', (e) => {
+  const k = e.target.dataset?.day;
+  if (k) openLog(k);
 });
 
-// ----- Home: calendar + row of workouts (tap to preview, ▶ to start now) -----
+// ----- Home: stats, row of workouts (tap to preview, ▶ to start now), activity -----
 
 function openHome() {
   editing = null;
-  resetCalendar();
-  renderCalendar();
-  renderStreak();
+  renderStats();
 
   const row = $('quick-row');
   row.replaceChildren();
@@ -1365,6 +1452,7 @@ function openHome() {
   }
 
   show('home');
+  $('activity-scroll').scrollLeft = $('activity-scroll').scrollWidth; // open at today
 }
 
 // ----- Workouts tab: grid of workouts (tap to edit) -----

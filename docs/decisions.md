@@ -7,6 +7,48 @@ Format: **date — title**, then *Decision*, *Why*, and (if any) *Consequences*.
 
 ---
 
+## 2026-12-12 — Stats on Home
+
+**Decision.** Home is, top to bottom: the stats, the row of workouts, and the
+activity heatmap. The month calendar and the streak in the header are gone.
+The stats are computed from the log (nothing new is stored):
+
+A 2×2 grid:
+
+- Top left, **Streak** in large type, with the streak allowing **1 day off**
+  under it. Both come from one function, `streakAllowing(k)`: days in a row
+  back from today with up to `k` missed days. Higher `k` and "all time" were
+  left out as noise; "all time" is the same as days since the first workout.
+- **Last 7 days**, **Last 30 days** and **Since \<first workout's date\>**
+  (year shown if not this year), all alike: a ring with the % of days with a
+  workout, then workouts and time logged. Since the first workout is the same
+  kind of window, just the longest.
+- **Activity**, last on the page: a heatmap (18px cells), a column per week (Monday on top, so weekends are
+  the bottom rows), oldest on the left, opening at today and scrolling back
+  to the first workout. Shade = time logged that day. Tap a day to open it
+  in the log.
+
+Rules: a day counts once however many workouts it has. Windows never reach
+back past the first workout (20 days in, 20 of 20 is 100%). Today only
+counts once it has a workout: until then windows end yesterday, as the
+streak already did, so a morning before training doesn't lower anything.
+Days come from `endedAt`, like the calendar. Hidden while the log is empty.
+
+**Why.** More than the streak to look at and want to share, without noise:
+layouts were tried in `scratch/` (not tracked) over several rounds; rings
+for the two windows and a GitHub-style heatmap won. The reward (streak,
+numbers) comes first. The calendar answered the same question as the
+heatmap ("which days?") for one month only, and was the one place green
+meant "worked out" (elsewhere green is a Work step): activity is orange now.
+The heatmap is last so that if it ever gets a toggle (heatmap / calendar),
+changing it doesn't move anything above it.
+
+**Consequences.**
+- On a 390×844 phone everything fits on one screen; smaller phones and
+  landscape scroll.
+- The heatmap's cells are small tap targets; a day can also be found in the
+  Log tab.
+
 ## 2026-12-12 — Weights are typed, and can have decimals
 
 **Decision.** Tapping a weight (plan editor, or a set when logging by hand)

@@ -14,38 +14,42 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <!-- Home: activity calendar + row of workouts (tap to preview, ▶ to start) -->
+  <!-- Home: stats from the log, row of workouts (tap to preview, ▶ to start), activity heatmap -->
   <main id="home" class="view page tabbed">
-    <header class="page-header with-action home-header">
+    <header class="page-header">
       <h1>Workout Timer</h1>
-      <!-- Current streak: days in a row with a workout (hidden at 0) -->
-      <!-- Flame and number lead; "day streak" underneath answers "12 what?" -->
-      <div id="streak" class="streak hidden" role="img">
-        <div class="streak-count">
-          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.6 3.2 2.6 4.9 4.2 6.9 1.3 1.6 2.3 3.3 2.3 5.6a6.5 6.5 0 0 1-13 0c0-2.6 1.3-4.6 3-6.1-.1 1.7.4 3 1.6 3.9-.4-3.9.6-7.6 1.9-10.3z"/></svg>
-          <b id="streak-days"></b>
-        </div>
-        <div class="streak-label">day streak</div>
-      </div>
     </header>
 
-    <section class="cal">
-      <div class="cal-head">
-        <div class="cal-title">
-          <div id="cal-month"></div>
-          <div id="cal-stats" class="cal-stats"></div>
-        </div>
-        <button id="cal-prev" class="icon-btn cal-nav" type="button" aria-label="Previous month">‹</button>
-        <button id="cal-next" class="icon-btn cal-nav" type="button" aria-label="Next month">›</button>
+    <!-- Stats from the log (hidden while it's empty) -->
+    <section id="stats" class="stats hidden">
+      <!-- 2×2: streak · last 7 days / last 30 days · since the first workout -->
+      <div class="stats-streak-box">
+        <div class="eyebrow">Streak</div>
+        <div class="stats-streak"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5c.6 3.2 2.6 4.9 4.2 6.9 1.3 1.6 2.3 3.3 2.3 5.6a6.5 6.5 0 0 1-13 0c0-2.6 1.3-4.6 3-6.1-.1 1.7.4 3 1.6 3.9-.4-3.9.6-7.6 1.9-10.3z"/></svg><b id="stats-streak"></b><span id="stats-streak-unit"></span></div>
+        <div id="stats-streak-off" class="stats-muted"></div>
       </div>
-      <div class="cal-grid cal-weekdays" aria-hidden="true">
-        <span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span>
-      </div>
-      <div id="cal-days" class="cal-grid"></div>
+      <div id="stats-w7" class="stats-window"></div>
+      <div id="stats-w30" class="stats-window"></div>
+      <div id="stats-life" class="stats-window"></div>
     </section>
 
     <h2 class="section-title">Start a workout</h2>
     <div id="quick-row" class="quick-row"></div>
+
+    <!-- Every day since the first workout (hidden while the log is empty). Last
+         on the page, so it can change (e.g. to a calendar) without moving the rest -->
+    <section id="activity-section" class="activity-section hidden">
+      <div class="activity-head">
+        <span class="eyebrow">Activity</span>
+        <span id="activity-count" class="stats-muted"></span>
+      </div>
+      <!-- A column per week (Monday on top), today at the right end; scrolls back to the first workout -->
+      <div class="activity" aria-hidden="true">
+        <div class="activity-days"><span></span><span>M</span><span>T</span><span>W</span><span>T</span><span>F</span><span>S</span><span>S</span></div>
+        <div id="activity-scroll" class="activity-scroll"><div id="activity-grid" class="activity-grid"></div></div>
+      </div>
+    </section>
+
   </main>
 
   <!-- Workouts tab: list of saved workouts (tap to edit) -->

@@ -193,63 +193,6 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
 .tabbar button.active { color: var(--accent); }
 
 /* ---------- Home: activity calendar ---------- */
-.cal { margin-bottom: 32px; }
-/* Current streak, in the Home header: flame + big number, "day streak" muted below */
-.home-header { align-items: center; }
-.streak { flex: none; text-align: right; }
-.streak-count { display: flex; align-items: center; justify-content: flex-end; gap: 4px; color: var(--accent); }
-.streak-count svg { width: 22px; height: 22px; fill: currentColor; }
-.streak-count b { font-size: 26px; font-weight: 800; line-height: 1; font-variant-numeric: tabular-nums; }
-.streak-label { margin-top: 2px; font-size: 12px; font-weight: 600; color: var(--muted); white-space: nowrap; }
-
-.cal-head { display: flex; align-items: center; gap: 6px; margin-bottom: 12px; }
-.cal-title { flex: 1; min-width: 0; }
-#cal-month { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
-.cal-stats { font-size: 14px; color: var(--muted); margin-top: 2px; }
-.cal-nav { width: 34px; height: 34px; font-size: 22px; line-height: 1; color: var(--text); background: var(--surface); border-radius: 50%; }
-.cal-nav:disabled { opacity: 0.25; }
-
-.cal-grid { display: grid; grid-template-columns: repeat(7, 1fr); }
-.cal-weekdays span { text-align: center; font-size: 12px; font-weight: 600; color: var(--muted); padding-bottom: 6px; }
-
-.cal-day {
-  position: relative;
-  isolation: isolate;
-  height: 44px;
-  padding: 0;
-  border: none;
-  background: none;
-  color: var(--text);
-  font-size: 15px;
-  font-variant-numeric: tabular-nums;
-  cursor: default;
-}
-/* Highlight drawn slightly inset so neighbouring green days stay distinct */
-.cal-day::before {
-  content: '';
-  position: absolute;
-  inset: 3px;
-  border-radius: 10px;
-  z-index: -1;
-}
-.cal-day.empty { visibility: hidden; }
-.cal-day.future { color: var(--faint); }
-.cal-day.done { color: #052e12; font-weight: 700; cursor: pointer; }
-.cal-day.done::before { background: var(--work); }
-.cal-day.today { color: var(--accent); font-weight: 700; }
-.cal-day.today.done { color: #052e12; }
-.cal-day.today::after {
-  content: '';
-  position: absolute;
-  left: 50%;
-  bottom: 7px;
-  width: 4px; height: 4px;
-  margin-left: -2px;
-  border-radius: 50%;
-  background: var(--accent);
-}
-.cal-day.today.done::after { background: #052e12; }
-
 /* ---------- Home: row of workouts (tap to preview, ▶ to start now) ---------- */
 .quick-row {
   display: flex;
@@ -262,6 +205,55 @@ input[type="text"]:focus { outline: none; box-shadow: 0 1px 0 var(--accent); bor
   scrollbar-width: none;
 }
 .quick-row::-webkit-scrollbar { display: none; }
+
+/* ---------- Home: stats (streak · lifetime · last 7 / 30 days) and activity heatmap ---------- */
+.activity-section { margin-top: 28px; }
+.eyebrow { font-size: 11px; font-weight: 700; letter-spacing: 0.08em; text-transform: uppercase; color: var(--muted); margin-bottom: 2px; }
+.stats-muted { font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stats { display: grid; grid-template-columns: 1fr 1fr; gap: 20px 12px; align-items: center; margin-bottom: 28px; }
+.stats-streak { display: flex; align-items: center; gap: 5px; }
+.stats-streak svg { width: 30px; height: 30px; fill: var(--accent); flex: none; }
+.stats-streak b { font-size: 48px; font-weight: 900; letter-spacing: -0.03em; line-height: 1; font-variant-numeric: tabular-nums; }
+.stats-streak span { align-self: flex-end; margin-bottom: 6px; font-size: 16px; font-weight: 600; color: var(--soft); }
+#stats-streak-off { margin-top: 4px; }
+.stats-window { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.stats-window-text { min-width: 0; }
+.stats-window-title { font-size: 13px; font-weight: 600; } /* "Since 8 Oct 2025" wraps on a narrow phone */
+.stats-window-count { font-size: 14px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.stats-window-count b { font-size: 15px; font-weight: 700; color: var(--text); }
+.ring { position: relative; flex: none; width: 56px; height: 56px; display: grid; place-items: center; }
+.ring svg { position: absolute; inset: 0; width: 100%; height: 100%; transform: rotate(-90deg); }
+.ring-track { fill: none; stroke: var(--surface); }
+.ring-fill { fill: none; stroke: var(--accent); stroke-linecap: round; }
+.ring b { position: relative; font-size: 16px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.ring small { font-size: 10px; }
+
+.activity-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 8px; }
+.activity-head .eyebrow { margin: 0; }
+.activity-head .stats-muted { font-size: 12px; }
+.activity { --cell: 18px; --gap: 4px; display: flex; gap: 4px; }
+.activity-days { display: grid; grid-template-rows: repeat(8, var(--cell)); row-gap: var(--gap); padding-bottom: 2px; font-size: 10px; font-weight: 600; line-height: var(--cell); color: var(--muted); }
+.activity-scroll {
+  flex: 1;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+  /* fades out on the left: there's more that way */
+  -webkit-mask-image: linear-gradient(to right, transparent, #000 20px);
+  mask-image: linear-gradient(to right, transparent, #000 20px);
+}
+.activity-scroll::-webkit-scrollbar { display: none; }
+.activity-grid { display: grid; grid-template-rows: repeat(8, var(--cell)); grid-auto-flow: column; grid-auto-columns: var(--cell); gap: var(--gap); width: max-content; margin-left: auto; padding: 0 2px 2px 0; } /* room for today's outline */
+.activity-month { font-size: 10px; font-weight: 600; line-height: var(--cell); color: var(--muted); white-space: nowrap; }
+.activity-grid i { border-radius: 3px; background: var(--surface-hi); }
+.activity-grid i.l1 { background: rgba(255, 122, 26, 0.35); }
+.activity-grid i.l2 { background: rgba(255, 122, 26, 0.6); }
+.activity-grid i.l3 { background: rgba(255, 122, 26, 0.82); }
+.activity-grid i.l4 { background: var(--accent); }
+.activity-grid i[data-day] { cursor: pointer; }
+.activity-grid i.before { opacity: 0.35; }
+.activity-grid i.future { background: transparent; }
+.activity-grid i.today { box-shadow: 0 0 0 1.5px var(--text); }
 
 .wo-card {
   position: relative;

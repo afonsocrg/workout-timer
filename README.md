@@ -11,7 +11,7 @@ A small, installable interval timer for workouts. Plain HTML, CSS and JavaScript
 - **Import / export** a workout (⋯ menu, and the import button on Workouts) or the whole log (⋯ on Log) as a JSON file; imported log entries are merged in
 - **Workouts are a list of items**, each one of:
   - **Work** / **Rest**: a single timed step. A Work step can count **reps** instead (switch Time → Reps in its picker): the run shows the rep count and waits for you to tap **Done**. The first value on the reps wheel is **Failure**: as many reps as you can, and on **Done** the app asks how many you did (kept in the log) before moving on.
-  - **Weighted work**: a Work step with a weight (kg or lb), shown left of its time or reps. Tap a step's icon to change its kind (Work, Weighted work, Rest) Its expected time only feeds the workout's estimated length
+  - **Weighted work**: a Work step with a weight (kg or lb, typed in, decimals like 7.5 allowed), shown left of its time or reps. Tap a step's icon to change its kind (Work, Weighted work, Rest) Its expected time only feeds the workout's estimated length
   - **Intervals**: a list of named work/rest steps repeated for N rounds, with optional rest between rounds — covers 5 × 30s, Tabata, EMOM and circuits (Squats → Rest → Push-ups …)
 
   Drag the handle to reorder items, or steps inside intervals. Edits save as you make them.

@@ -228,7 +228,7 @@
     </div>
   </main>
 
-  <!-- Wheel picker sheet -->
+  <!-- Picker sheet: wheels, or a typed number (.number) -->
   <div id="sheet" class="sheet hidden" aria-hidden="true">
     <div class="sheet-backdrop"></div>
     <div class="sheet-panel" role="dialog" aria-labelledby="sheet-title">
@@ -241,6 +241,10 @@
       <div class="wheels">
         <div class="wheel-band"></div>
         <div id="wheels-row" class="wheels-row"></div>
+      </div>
+      <div class="sheet-number">
+        <input id="sheet-input" type="text" inputmode="decimal" enterkeyhint="done" autocomplete="off" placeholder="0" aria-label="Weight" />
+        <div id="sheet-units" class="seg units" role="group" aria-label="Unit"></div>
       </div>
       <button id="sheet-footer" class="sheet-footer hidden" type="button"></button>
     </div>

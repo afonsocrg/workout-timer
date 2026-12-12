@@ -7,6 +7,27 @@ Format: **date — title**, then *Decision*, *Why*, and (if any) *Consequences*.
 
 ---
 
+## 2026-12-12 — Weights are typed, and can have decimals
+
+**Decision.** Tapping a weight (plan editor, or a set when logging by hand)
+opens the sheet with a number field on the decimal keyboard and a kg / lb
+switch beside it, instead of a 1–500 number wheel and a unit wheel. `weight`
+may now have decimals (`7.5`); a comma works too, and it's kept to two
+decimals. Clearing the field leaves the weight not set (`0`).
+
+**Why.** Dumbbells and plates come in halves (7.5 kg, 12.5 lb), which a wheel
+of whole numbers can't hold; a wheel of every 0.5 up to 500 would be 1000
+items long. Typing is faster for any weight anyway.
+
+**Consequences.**
+- Supersedes "Opening the weight wheel and tapping Done keeps the weight it
+  shows (20)" (2026-12-06): an unset weight opens empty and stays unset until
+  something is typed.
+- No schema bump: whole-number weights are still valid. Older versions of the
+  app would drop a workout with a decimal weight on import.
+- The sheet moves up above the on-screen keyboard (`fitSheet`, via
+  `visualViewport`).
+
 ## 2026-12-08 — Log: one flat list, dated rows; delete from the entry
 
 **Decision.** The Log tab is one list, newest first, with a heading per year

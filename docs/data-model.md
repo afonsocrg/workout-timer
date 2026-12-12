@@ -68,7 +68,7 @@ Used both as a top-level item and inside an Intervals block.
 | `dur`  | number (sec)     | **Timed step:** its length. **Rep step:** the *expected* time, used only to estimate the workout length. |
 | `reps` | number, optional | If set (1–200), it's a rep step: the run shows the count and waits for **Done** instead of counting down. |
 | `toFailure` | `true`, optional | A rep step with no fixed count: as many reps as possible. Never set together with `reps`. On **Done**, the run asks how many reps were done before moving on. |
-| `weight` | number, optional | Makes it a **weighted work** step: the load, a whole number (1–500) in `unit`; `0` = not set yet (a new weighted step; runs and logs show no weight). Works with any amount (time, reps, to failure). Inside Intervals, every round uses it. |
+| `weight` | number, optional | Makes it a **weighted work** step: the load in `unit`, up to 500, may have decimals (e.g. `7.5`; typed in, kept to 2 decimals); `0` = not set yet (a new weighted step; runs and logs show no weight). Works with any amount (time, reps, to failure). Inside Intervals, every round uses it. |
 | `unit` | `'kg'` \| `'lb'` | Set exactly when `weight` is. |
 
 The editor treats Work and **Weighted work** as two kinds of step (own icon,
@@ -233,7 +233,7 @@ Unlike a `LogSeg`, a set has no times into the run and is never a rest.
 | `round`     | number, optional     | 1-based round, for steps that were inside Intervals. |
 | `reps`      | number (1–200), optional | Reps done. A set has **either** `reps` **or** `took`. |
 | `toFailure` | `true`, optional     | It was a set to failure. Only with `reps`. When a workout starts from a plan, its sets to failure start without a count, and it must be entered before saving. |
-| `weight`, `unit` | optional        | The weight it was done with, as on Work (whole number, `'kg'` or `'lb'`). |
+| `weight`, `unit` | optional        | The weight it was done with, as on Work (may have decimals, `'kg'` or `'lb'`). |
 | `took`      | number (ms), optional | A timed set (e.g. a 0:30 plank): how long it lasted. |
 
 ## From plan to run

@@ -819,6 +819,29 @@ input.field-input.dist:focus { box-shadow: 0 0 0 1px var(--accent); border-radiu
 }
 .sheet-footer:active { color: var(--text); }
 
+/* A typed number (the weight) instead of wheels */
+.sheet.number .wheels, .sheet.number #wheel-labels, .sheet.number #sheet-modes, .sheet.number #sheet-footer { display: none; }
+.sheet:not(.number) .sheet-number { display: none; }
+.sheet-number { display: flex; justify-content: center; align-items: center; gap: 12px; padding: 12px 0 8px; }
+#sheet-input {
+  width: 140px;
+  padding: 8px 12px;
+  border: none;
+  border-radius: 10px;
+  background: var(--surface-hi);
+  color: var(--text);
+  font: inherit;
+  font-size: 28px;
+  font-weight: 500;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+  outline: none;
+}
+#sheet-input:focus { box-shadow: 0 0 0 1px var(--accent); }
+#sheet-input.invalid { box-shadow: 0 0 0 1px var(--danger); }
+.sheet-number .seg.units { background: var(--bg); }
+.sheet-number .seg.units button { padding: 10px 14px; font-size: 17px; }
+
 /* Labels above the wheels: one per time wheel ("min"), or over a group ("Weight") */
 .wheel-labels { position: relative; height: 18px; margin-bottom: 2px; }
 .wheel-label {

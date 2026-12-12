@@ -11,7 +11,7 @@
 //             with reps (or toFailure: as many reps as possible, no fixed count)
 //             it's done when the user taps Done; its dur is then only the
 //             expected time, used to estimate the workout length.
-//             With weight (whole number) and unit ('kg' | 'lb') it's a
+//             With weight (up to 2 decimals, e.g. 7.5) and unit ('kg' | 'lb') it's a
 //             "weighted work" step: same fields, its own icon and a weight
 //             pill in the editor. Inside Intervals every round uses that weight.
 // Rest      { id, type: 'rest', dur }
@@ -45,7 +45,6 @@ const repsAmount = (s) => (s.toFailure ? 'to failure' : repsText(s.reps));
 
 const MAX_WEIGHT = 500;
 const UNITS = ['kg', 'lb'];
-const DEFAULT_WEIGHT = 20; // where the weight wheel opens when no weight is set yet
 /** A weighted work step (or a segment / log segment of one). */
 const isWeighted = (s) => s.type === 'work' && s.weight !== undefined;
 /** A weight that has been set: weighted steps start at 0, "not set yet". */
@@ -859,12 +858,7 @@ function createWheel(col, onSettle) {
  * onClose (optional): called once the sheet is closed, after the last onChange
  */
 function openPicker({ title, anchor, columns, onChange, footer, modes, onClose }) {
-  closePicker();
-  $('sheet-title').textContent = title;
-  anchor?.classList.add('active');
-  $('sheet').classList.remove('hidden');
-  $('sheet').setAttribute('aria-hidden', 'false');
-  sheet = { anchor, wheels: [], modes, onClose };
+  showSheet({ title, anchor, modes, onClose });
 
   const seg = $('sheet-modes');
   seg.classList.toggle('hidden', !modes);
@@ -888,6 +882,33 @@ function openPicker({ title, anchor, columns, onChange, footer, modes, onClose }
   }
   setWheels({ columns, onChange, footer });
 }
+
+/**
+ * Show the (empty) sheet. number: it holds a typed number (#sheet-number)
+ * instead of wheels.
+ */
+function showSheet({ title, anchor, modes, onClose, number = false }) {
+  closePicker();
+  $('sheet-title').textContent = title;
+  anchor?.classList.add('active');
+  $('sheet').classList.remove('hidden');
+  $('sheet').classList.toggle('number', number);
+  $('sheet').setAttribute('aria-hidden', 'false');
+  sheet = { anchor, wheels: [], modes, onClose };
+  fitSheet();
+}
+
+/**
+ * Keep the sheet above the on-screen keyboard: iOS doesn't shrink the page
+ * for it, so the panel would sit behind it. The visual viewport does shrink.
+ */
+function fitSheet() {
+  const vv = window.visualViewport;
+  const covered = vv ? Math.max(0, window.innerHeight - vv.height - vv.offsetTop) : 0;
+  document.querySelector('.sheet-panel').style.bottom = covered ? `${covered}px` : '';
+}
+window.visualViewport?.addEventListener('resize', fitSheet);
+window.visualViewport?.addEventListener('scroll', fitSheet);
 
 /** Fill the (visible) sheet with a view's wheels and footer, replacing what's there. */
 function setWheels({ columns, onChange, footer, title }) {
@@ -939,6 +960,7 @@ function setWheels({ columns, onChange, footer, title }) {
 function closePicker() {
   if (!sheet) return;
   sheet.wheels.forEach((w) => w.flush()); // commit a value that is still settling
+  $('sheet-input').blur(); // put the keyboard away
   sheet.anchor?.classList.remove('active');
   $('sheet').classList.add('hidden');
   $('sheet').setAttribute('aria-hidden', 'true');
@@ -1074,8 +1096,52 @@ function defaultUnit() {
 }
 
 /**
- * The weight of a weighted work step: a number wheel and, to its right, a
- * kg / lb wheel. Returns a function that repaints the button.
+ * The weight sheet: a number typed on the decimal keyboard ("7.5" or "7,5")
+ * and a kg / lb switch beside it. onChange({ weight, unit }) fires live;
+ * clearing the number makes the weight 0, "not set". Enter closes the sheet.
+ */
+function openWeightPicker({ title, anchor, weight, unit, onChange }) {
+  showSheet({ title, anchor, number: true });
+  const current = { weight, unit };
+  const input = $('sheet-input');
+  input.value = weight > 0 ? String(weight) : '';
+  input.classList.remove('invalid');
+  input.oninput = () => {
+    const v = parseDecimal(input.value) ?? 0;
+    const ok = !Number.isNaN(v) && v <= MAX_WEIGHT;
+    input.classList.toggle('invalid', !ok);
+    if (!ok || v === current.weight) return;
+    current.weight = v;
+    onChange({ ...current });
+  };
+  input.onkeydown = (e) => { if (e.key === 'Enter') closePicker(); };
+
+  const seg = $('sheet-units');
+  seg.replaceChildren(...UNITS.map((u) => {
+    const b = el('button', u === unit ? 'on' : '', u);
+    b.type = 'button';
+    b.setAttribute('aria-pressed', String(u === unit));
+    // Keep the keyboard up: a tap on the switch would otherwise blur the input
+    b.addEventListener('pointerdown', (e) => e.preventDefault());
+    b.addEventListener('click', () => {
+      if (u === current.unit) return;
+      current.unit = u;
+      seg.querySelectorAll('button').forEach((x) => {
+        x.classList.toggle('on', x === b);
+        x.setAttribute('aria-pressed', String(x === b));
+      });
+      onChange({ ...current });
+    });
+    return b;
+  }));
+
+  input.focus(); // in the tap's handler, so iOS opens the keyboard
+  input.select();
+}
+
+/**
+ * The weight of a weighted work step: typed in a sheet (see
+ * openWeightPicker). Returns a function that repaints the button.
  */
 function bindStepWeight(btn, s) {
   const render = () => {
@@ -1085,22 +1151,16 @@ function bindStepWeight(btn, s) {
   };
   render();
   btn.addEventListener('click', () => {
-    // Not set yet: the wheel opens on DEFAULT_WEIGHT, and closing keeps what it shows
-    let shown = [hasWeight(s) ? s.weight : DEFAULT_WEIGHT, s.unit];
-    const set = ([weight, unit]) => {
-      Object.assign(s, { weight, unit });
-      render();
-      edited();
-    };
-    openPicker({
+    openWeightPicker({
       title: labelOf('work', s.name),
       anchor: btn,
-      columns: [
-        { values: range(1, MAX_WEIGHT), index: clamp(shown[0], 1, MAX_WEIGHT) - 1, group: 'Weight' },
-        { values: UNITS, index: Math.max(0, UNITS.indexOf(s.unit)), group: 'Weight' },
-      ],
-      onChange: (v) => { shown = v; set(v); },
-      onClose: () => { if (!hasWeight(s)) set(shown); },
+      weight: s.weight,
+      unit: s.unit,
+      onChange: ({ weight, unit }) => {
+        Object.assign(s, { weight, unit });
+        render();
+        edited();
+      },
     });
   });
   return render;
@@ -1962,17 +2022,12 @@ function renderSetRow(r) {
   paintWeight();
   kind.addEventListener('click', () => { r.weighted = !r.weighted; paintWeight(); });
   weightBtn.addEventListener('click', () => {
-    let shown = [r.weight > 0 ? r.weight : DEFAULT_WEIGHT, r.unit];
-    const set = ([weight, unit]) => { Object.assign(r, { weight, unit }); paintWeight(); };
-    openPicker({
+    openWeightPicker({
       title: labelOf('work', r.label),
       anchor: weightBtn,
-      columns: [
-        { values: range(1, MAX_WEIGHT), index: clamp(shown[0], 1, MAX_WEIGHT) - 1, group: 'Weight' },
-        { values: UNITS, index: Math.max(0, UNITS.indexOf(r.unit)), group: 'Weight' },
-      ],
-      onChange: (v) => { shown = v; set(v); },
-      onClose: () => { if (!(r.weight > 0)) set(shown); }, // closing keeps what the wheel shows
+      weight: r.weight,
+      unit: r.unit,
+      onChange: ({ weight, unit }) => { Object.assign(r, { weight, unit }); paintWeight(); },
     });
   });
 
@@ -2082,7 +2137,7 @@ $('logedit-add-set').addEventListener('click', () => {
 });
 
 /** "5.2" or "5,2" → 5.2 (two decimals at most); '' → undefined; anything else → NaN. */
-function parseDistance(text) {
+function parseDecimal(text) {
   const t = text.trim().replace(',', '.');
   if (!t) return undefined;
   if (!/^\d*\.?\d*$/.test(t) || t === '.') return NaN;
@@ -2121,7 +2176,7 @@ function saveDraft() {
     setTimeout(() => row.classList.remove('flash'), 900);
     return;
   }
-  const distance = t.distance ? parseDistance(d.distance) : undefined;
+  const distance = t.distance ? parseDecimal(d.distance) : undefined;
   if (Number.isNaN(distance)) {
     toast('The distance should be a number, like 5.2', { error: true });
     return $('logedit-dist').focus();
@@ -2289,7 +2344,7 @@ function validStep(s) {
     && (s.reps === undefined || isCount(s.reps, MAX_REPS))
     && (s.toFailure === undefined || (s.toFailure === true && s.reps === undefined))
     && (s.weight === undefined ? s.unit === undefined
-      : Number.isInteger(s.weight) && s.weight >= 0 && s.weight <= MAX_WEIGHT && UNITS.includes(s.unit));
+      : isNum(s.weight) && s.weight >= 0 && s.weight <= MAX_WEIGHT && UNITS.includes(s.unit));
 }
 
 function validWorkout(w) {
@@ -2326,7 +2381,7 @@ function validLogSet(s) {
     && (s.reps === undefined ? isNum(s.took) && s.took > 0 : isCount(s.reps, MAX_REPS))
     && (s.toFailure === undefined || (s.toFailure === true && s.reps !== undefined))
     && (s.weight === undefined ? s.unit === undefined
-      : isCount(s.weight, MAX_WEIGHT) && UNITS.includes(s.unit));
+      : isNum(s.weight) && s.weight > 0 && s.weight <= MAX_WEIGHT && UNITS.includes(s.unit));
 }
 
 /** Every id in a workout: its own, its items' and their steps'. */
